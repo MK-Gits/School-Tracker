@@ -13,6 +13,7 @@ import DailyTracker from './pages/DailyTracker';
 import Gradebook from './pages/Gradebook';
 import ClubsTracker from './pages/ClubsTracker';
 import DiagramPage from './pages/DiagramPage';
+import GoogleNotebook from './pages/GoogleNotebook';
 
 import { StudentProvider } from './context/StudentContext';
 
@@ -28,6 +29,7 @@ function App() {
             <Route path="/gradebook" element={<Gradebook />} />
             <Route path="/activities" element={<ActivitiesTracker />} />
             <Route path="/notes" element={<StudyNotes />} />
+            <Route path="/notebook" element={<GoogleNotebook />} />
             <Route path="/diagram" element={<DiagramPage />} />
             <Route path="/clubs" element={<ClubsTracker />} />
           </Routes>

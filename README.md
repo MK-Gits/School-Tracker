@@ -15,6 +15,7 @@ host: localhost / 5432
 - **Gradebook**: Grade average calculators and subject test scores.
 - **Activities**: Track skill, coding, and sports progress.
 - **Study Notes**: Rich text study note-taking by subject.
+- **Google Notebook**: Generates a study summary and opens NotebookLM for Google sign-in and source import.
 - **Clubs Tracker**: Comprehensive directory for tracking high school clubs, leadership roles, upcoming meetings, tasks, logged volunteer hours, and major milestone updates.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
