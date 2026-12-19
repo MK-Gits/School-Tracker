@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 
@@ -17,30 +17,43 @@ import GoogleNotebook from './pages/GoogleNotebook';
 import TestPractice from './pages/TestPractice';
 import Analytics from './pages/Analytics';
 import Documentation from './pages/Documentation';
+import Login from './pages/Login';
 
 import { StudentProvider } from './context/StudentContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+
+const ProtectedLayout = ({ children }) => {
+  const { auth } = useAuth();
+  if (!auth) {
+    return <Navigate to="/login" replace />;
+  }
+  return (
+    <StudentProvider>
+      <Layout>{children}</Layout>
+    </StudentProvider>
+  );
+};
 
 function App() {
   return (
     <Router>
-      <StudentProvider>
-        <Layout>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/daily" element={<DailyTracker />} />
-            <Route path="/syllabus" element={<SyllabusTracker />} />
-            <Route path="/gradebook" element={<Gradebook />} />
-            <Route path="/activities" element={<ActivitiesTracker />} />
-            <Route path="/notes" element={<StudyNotes />} />
-            <Route path="/notebook" element={<GoogleNotebook />} />
-            <Route path="/diagram" element={<DiagramPage />} />
-            <Route path="/clubs" element={<ClubsTracker />} />
-            <Route path="/test-practice" element={<TestPractice />} />
-            <Route path="/analytics" element={<Analytics />} />
-            <Route path="/help" element={<Documentation />} />
-          </Routes>
-        </Layout>
-      </StudentProvider>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
+          <Route path="/daily" element={<ProtectedLayout><DailyTracker /></ProtectedLayout>} />
+          <Route path="/syllabus" element={<ProtectedLayout><SyllabusTracker /></ProtectedLayout>} />
+          <Route path="/gradebook" element={<ProtectedLayout><Gradebook /></ProtectedLayout>} />
+          <Route path="/activities" element={<ProtectedLayout><ActivitiesTracker /></ProtectedLayout>} />
+          <Route path="/notes" element={<ProtectedLayout><StudyNotes /></ProtectedLayout>} />
+          <Route path="/notebook" element={<ProtectedLayout><GoogleNotebook /></ProtectedLayout>} />
+          <Route path="/diagram" element={<ProtectedLayout><DiagramPage /></ProtectedLayout>} />
+          <Route path="/clubs" element={<ProtectedLayout><ClubsTracker /></ProtectedLayout>} />
+          <Route path="/test-practice" element={<ProtectedLayout><TestPractice /></ProtectedLayout>} />
+          <Route path="/analytics" element={<ProtectedLayout><Analytics /></ProtectedLayout>} />
+          <Route path="/help" element={<ProtectedLayout><Documentation /></ProtectedLayout>} />
+        </Routes>
+      </AuthProvider>
     </Router>
   );
 }

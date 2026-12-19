@@ -2,6 +2,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import pool from './db.js';
 import { initDb } from './init-db.js';
 
@@ -10,6 +11,80 @@ dotenv.config();
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
+
+const authSessions = new Map();
+
+const hashPassword = (password, salt = randomBytes(16).toString('hex')) => ({
+  salt,
+  hash: scryptSync(password, salt, 64).toString('hex'),
+});
+
+const verifyPassword = (password, salt, expectedHash) => {
+  const actual = scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+};
+
+// --- LOGIN AUTH ---
+app.post('/api/auth/register', async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (name.length < 2) return res.status(400).json({ error: 'Name must be at least 2 characters.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email.' });
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+
+  try {
+    const { salt, hash } = hashPassword(password);
+    const id = randomBytes(16).toString('hex');
+    const result = await pool.query(
+      `INSERT INTO auth_users (id, name, email, password_hash, password_salt)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email`,
+      [id, name, email, hash, salt]
+    );
+    const user = result.rows[0];
+    const token = randomBytes(32).toString('hex');
+    authSessions.set(token, user);
+    res.status(201).json({ user, token });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'An account with this email already exists.' });
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const identifier = typeof req.body?.identifier === 'string'
+    ? req.body.identifier.trim()
+    : (typeof req.body?.email === 'string' ? req.body.email.trim() : '');
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  try {
+    const result = await pool.query(
+      `SELECT id, name, email, password_hash, password_salt
+       FROM auth_users
+       WHERE id = $1 OR email = LOWER($1)
+       LIMIT 1`,
+      [identifier]
+    );
+    const account = result.rows[0];
+    if (!account || !verifyPassword(password, account.password_salt, account.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    const user = { id: account.id, name: account.name, email: account.email };
+    const token = randomBytes(32).toString('hex');
+    authSessions.set(token, user);
+    res.json({ user, token });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
+  if (token) authSessions.delete(token);
+  res.json({ loggedOut: true });
+});
 
 // --- STUDENTS ---
 app.get('/api/students', async (req, res) => {

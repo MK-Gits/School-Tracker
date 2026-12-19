@@ -1,10 +1,11 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, BookOpen, Activity, Calculator, Menu, X, Calendar, User, Plus, Trash2, Edit2, Database, Wifi, WifiOff, CloudOff, RefreshCw, Users, PenTool, Sparkles, ClipboardList, BarChart3, CircleHelp } from 'lucide-react';
+import { LayoutDashboard, BookOpen, Activity, Calculator, Menu, X, Calendar, User, Plus, Trash2, Edit2, Database, Wifi, WifiOff, CloudOff, RefreshCw, Users, PenTool, Sparkles, ClipboardList, BarChart3, CircleHelp, LogOut } from 'lucide-react';
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudent } from '../context/StudentContext';
 import { api } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
 const Layout = ({ children }) => {
     const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
     const [isProfileModalOpen, setIsProfileModalOpen] = React.useState(false);
@@ -13,6 +14,7 @@ const Layout = ({ children }) => {
     const [newGrade, setNewGrade] = React.useState('');
     const { students, currentStudent, switchStudent, addStudent, updateStudent, deleteStudent, isOffline, hasPendingSync } = useStudent();
     const location = useLocation();
+    const { user, logout } = useAuth();
     const activeVisitRef = React.useRef(null);
 
     React.useEffect(() => {
@@ -159,6 +161,15 @@ const Layout = ({ children }) => {
                         <p className="text-xs text-gray-400 mb-1">Current Term</p>
                         <p className="font-semibold">Spring 2026</p>
                     </div>
+                    {user && (
+                        <button
+                            onClick={logout}
+                            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-gray-400 hover:text-white hover:bg-red-500/10 transition-colors"
+                        >
+                            <LogOut size={18} />
+                            <span className="truncate">{user.name} - Sign out</span>
+                        </button>
+                    )}
                 </div>
             </motion.aside>
 

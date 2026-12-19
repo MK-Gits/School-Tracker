@@ -17,6 +17,15 @@ export const initDb = async () => {
 
     // Create Tables
     await client.query(`
+      CREATE TABLE IF NOT EXISTS auth_users (
+        id VARCHAR(255) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
       CREATE TABLE IF NOT EXISTS students (
         id VARCHAR(255) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
