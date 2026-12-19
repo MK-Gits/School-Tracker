@@ -27,28 +27,31 @@ const verifyPassword = (password, salt, expectedHash) => {
 
 // --- LOGIN AUTH ---
 app.post('/api/auth/register', async (req, res) => {
+  const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
+  if (!/^[A-Za-z0-9_-]{3,50}$/.test(userId)) return res.status(400).json({ error: 'User ID must be 3-50 characters using letters, numbers, underscores, or hyphens.' });
   if (name.length < 2) return res.status(400).json({ error: 'Name must be at least 2 characters.' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
 
   try {
     const { salt, hash } = hashPassword(password);
-    const id = randomBytes(16).toString('hex');
     const result = await pool.query(
       `INSERT INTO auth_users (id, name, email, password_hash, password_salt)
        VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email`,
-      [id, name, email, hash, salt]
+      [userId, name, email, hash, salt]
     );
     const user = result.rows[0];
     const token = randomBytes(32).toString('hex');
     authSessions.set(token, user);
     res.status(201).json({ user, token });
   } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'An account with this email already exists.' });
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'That User ID or email is already in use.' });
+    }
     res.status(500).json({ error: err.message });
   }
 });

@@ -40,7 +40,8 @@ function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/dashboard" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
           <Route path="/daily" element={<ProtectedLayout><DailyTracker /></ProtectedLayout>} />
           <Route path="/syllabus" element={<ProtectedLayout><SyllabusTracker /></ProtectedLayout>} />
           <Route path="/gradebook" element={<ProtectedLayout><Gradebook /></ProtectedLayout>} />

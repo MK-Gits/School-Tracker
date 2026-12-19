@@ -10,8 +10,14 @@ export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }) => {
   const [auth, setAuth] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY));
+      const storedAuth = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY));
+      if (!storedAuth?.user || (!storedAuth?.token && !storedAuth?.guest)) {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        return null;
+      }
+      return storedAuth;
     } catch {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
       return null;
     }
   });
@@ -29,7 +35,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const login = (identifier, password) => authenticate('login', { identifier, email: identifier, password });
-  const register = (name, email, password) => authenticate('register', { name, email, password });
+  const register = (userId, name, email, password) => authenticate('register', { userId, name, email, password });
 
   const continueAsGuest = () => {
     const guestAuth = {

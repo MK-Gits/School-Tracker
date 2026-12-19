@@ -6,7 +6,7 @@ const pageGuides = [
     {
         id: 'dashboard',
         title: 'Dashboard',
-        path: '/',
+        path: '/dashboard',
         summary: 'Your at-a-glance overview of schoolwork and recent progress.',
         steps: [
             'Review pending assignments, syllabus progress, grade averages, upcoming tests, and recent activity.',

@@ -1,5 +1,5 @@
 export const pageLabels = {
-    '/': 'Dashboard',
+    '/dashboard': 'Dashboard',
     '/daily': 'Daily Tracker',
     '/syllabus': 'Syllabus',
     '/gradebook': 'Gradebook',

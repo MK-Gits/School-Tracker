@@ -36,7 +36,7 @@ const Layout = ({ children }) => {
     }, [currentStudent?.id, location.key, location.pathname]);
 
     const navItems = [
-        { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+        { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { path: '/daily', label: 'Daily Tracker', icon: Calendar },
         { path: '/syllabus', label: 'Syllabus', icon: BookOpen },
         { path: '/gradebook', label: 'Gradebook', icon: Calculator },
