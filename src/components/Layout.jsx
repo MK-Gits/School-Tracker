@@ -1,9 +1,10 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, BookOpen, Activity, Calculator, Menu, X, Calendar, User, Plus, Trash2, Edit2, Database, Wifi, WifiOff, CloudOff, RefreshCw, Users, PenTool, Sparkles } from 'lucide-react';
+import { LayoutDashboard, BookOpen, Activity, Calculator, Menu, X, Calendar, User, Plus, Trash2, Edit2, Database, Wifi, WifiOff, CloudOff, RefreshCw, Users, PenTool, Sparkles, ClipboardList, BarChart3, CircleHelp } from 'lucide-react';
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudent } from '../context/StudentContext';
+import { api } from '../utils/api';
 const Layout = ({ children }) => {
     const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
     const [isProfileModalOpen, setIsProfileModalOpen] = React.useState(false);
@@ -12,6 +13,25 @@ const Layout = ({ children }) => {
     const [newGrade, setNewGrade] = React.useState('');
     const { students, currentStudent, switchStudent, addStudent, updateStudent, deleteStudent, isOffline, hasPendingSync } = useStudent();
     const location = useLocation();
+    const activeVisitRef = React.useRef(null);
+
+    React.useEffect(() => {
+        if (!currentStudent?.id) return;
+        const key = `${currentStudent.id}:${location.key || ''}:${location.pathname}`;
+        if (activeVisitRef.current?.key === key) return;
+        const visit = { visitId: crypto.randomUUID(), pagePath: location.pathname };
+        activeVisitRef.current = { key, visitId: visit.visitId };
+
+        api.recordPageVisit(currentStudent.id, visit)
+            .then(result => {
+                if (!result.offline) {
+                    window.dispatchEvent(new CustomEvent('page_usage_updated', {
+                        detail: { studentId: currentStudent.id },
+                    }));
+                }
+            })
+            .catch(error => console.error('Failed to record page visit', error));
+    }, [currentStudent?.id, location.key, location.pathname]);
 
     const navItems = [
         { path: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -23,6 +43,9 @@ const Layout = ({ children }) => {
         { path: '/notebook', label: 'Google Notebook', icon: Sparkles },
         { path: '/diagram', label: 'Diagram', icon: PenTool },
         { path: '/clubs', label: 'Clubs', icon: Users },
+        { path: '/test-practice', label: 'Test Practice', icon: ClipboardList },
+        { path: '/analytics', label: 'Analytics', icon: BarChart3 },
+        { path: '/help', label: 'Help & Documentation', icon: CircleHelp },
     ];
 
     const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);

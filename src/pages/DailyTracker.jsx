@@ -12,6 +12,8 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 
+const createTaskId = () => crypto.randomUUID();
+
 const DailyTracker = () => {
     const { currentStudent } = useStudent();
     const [syllabusData, setSyllabusData] = useState([]);
@@ -27,9 +29,9 @@ const DailyTracker = () => {
 
     const dateKey = useMemo(() => formatDateKey(selectedDate), [selectedDate]);
 
-    const normalizeDailyTask = (task) => {
+    const normalizeDailyTask = (task, index = 0) => {
         if (!task || typeof task !== 'object') {
-            return { id: Date.now(), text: String(task ?? ''), completed: false, type: 'task' };
+            return { id: `legacy-${index}`, text: String(task ?? ''), completed: false, type: 'task' };
         }
 
         if (task.type === 'syllabus-review' || task.subject || task.title || task.content || task.dailySyllabusReview) {
@@ -40,7 +42,7 @@ const DailyTracker = () => {
             };
 
             return {
-                id: task.id ?? Date.now(),
+                id: task.id ?? `legacy-${index}`,
                 type: 'syllabus-review',
                 subject: reviewPayload.subject || 'Math',
                 title: reviewPayload.title || 'Daily Review',
@@ -54,7 +56,7 @@ const DailyTracker = () => {
                 const parsed = JSON.parse(task.text);
                 if (parsed && parsed.type === 'syllabus-review') {
                     return {
-                        id: task.id ?? Date.now(),
+                        id: task.id ?? `legacy-${index}`,
                         type: 'syllabus-review',
                         subject: parsed.subject || 'Math',
                         title: parsed.title || 'Daily Review',
@@ -68,7 +70,7 @@ const DailyTracker = () => {
         }
 
         return {
-            id: task.id ?? Date.now(),
+            id: task.id ?? `legacy-${index}`,
             text: typeof task.text === 'string' ? task.text : '',
             completed: Boolean(task.completed),
             type: 'task'
@@ -79,8 +81,8 @@ const DailyTracker = () => {
         const serialized = {};
 
         Object.entries(tasksByDate || {}).forEach(([date, tasks]) => {
-            serialized[date] = Array.isArray(tasks) ? tasks.map((task) => {
-                const normalized = normalizeDailyTask(task);
+            serialized[date] = Array.isArray(tasks) ? tasks.map((task, index) => {
+                const normalized = normalizeDailyTask(task, index);
 
                 if (normalized.type === 'syllabus-review') {
                     return {
@@ -144,7 +146,7 @@ const DailyTracker = () => {
         if (!newTask.trim()) return;
         const updatedTasks = {
             ...allDailyTasks,
-            [dateKey]: [...(allDailyTasks[dateKey] || []).map(normalizeDailyTask), { id: Date.now(), text: newTask, completed: false, type: 'task' }]
+            [dateKey]: [...(allDailyTasks[dateKey] || []).map(normalizeDailyTask), { id: createTaskId(), text: newTask, completed: false, type: 'task' }]
         };
         setAllDailyTasks(updatedTasks);
         api.saveDailyTasks(currentStudent?.id, serializeDailyTasks(updatedTasks));
@@ -157,7 +159,7 @@ const DailyTracker = () => {
         const updatedTasks = {
             ...allDailyTasks,
             [dateKey]: [...(allDailyTasks[dateKey] || []).map(normalizeDailyTask), {
-                id: Date.now(),
+                id: createTaskId(),
                 type: 'syllabus-review',
                 subject: newReview.subject,
                 title: newReview.title,

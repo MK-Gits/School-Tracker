@@ -5,16 +5,10 @@
  * Safe to leave in place — it will NOT overwrite data that already exists.
  */
 import backupData from './data/school_tracker_backup_2026-01-05.json';
-
-function getScopedKey(key) {
-  const raw = localStorage.getItem('active_student_id');
-  const id = raw ? JSON.parse(raw) : 'default';
-  return id === 'default' ? key : `s_${id}_${key}`;
-}
+import { getActiveStudentId, getScopedKey } from './utils/storage';
 
 function seedIfEmpty(key, value) {
-  const raw = localStorage.getItem('active_student_id');
-  const id = raw ? JSON.parse(raw) : 'default';
+  const id = getActiveStudentId();
 
   // Only seed the 'default' legacy profile. New profiles should start empty.
   if (id !== 'default') return;

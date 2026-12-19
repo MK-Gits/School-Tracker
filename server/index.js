@@ -7,9 +7,6 @@ import { initDb } from './init-db.js';
 
 dotenv.config();
 
-// Initialize database tables on startup
-initDb().catch(err => console.error('Failed to init DB:', err));
-
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -370,6 +367,99 @@ app.post('/api/grades/:studentId/replace', async (req, res) => {
   }
 });
 
+// --- TEST PRACTICE ---
+app.get('/api/test-practice/:studentId', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT data FROM test_practice_sets WHERE student_id = $1 ORDER BY created_at DESC',
+      [req.params.studentId]
+    );
+    res.json(result.rows.map(row => row.data));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/test-practice/:studentId/replace', async (req, res) => {
+  const { studentId } = req.params;
+  const testSets = req.body;
+  if (!Array.isArray(testSets) || testSets.some(testSet =>
+    !testSet || typeof testSet.id !== 'string' || !testSet.id || !Array.isArray(testSet.questions)
+  )) {
+    return res.status(400).json({ error: 'Test practice data must be an array of test sets with IDs and questions.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM test_practice_sets WHERE student_id = $1', [studentId]);
+    for (const testSet of testSets) {
+      await client.query(
+        'INSERT INTO test_practice_sets (id, student_id, data) VALUES ($1, $2, $3::jsonb)',
+        [testSet.id, studentId, JSON.stringify(testSet)]
+      );
+    }
+    await client.query('COMMIT');
+    res.json({ message: 'Test practice sets updated successfully' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// --- ANALYTICS ---
+const trackedPagePaths = new Set([
+  '/',
+  '/daily',
+  '/syllabus',
+  '/gradebook',
+  '/activities',
+  '/notes',
+  '/notebook',
+  '/diagram',
+  '/clubs',
+  '/test-practice',
+  '/analytics',
+  '/help',
+]);
+
+app.get('/api/analytics/:studentId/page-usage', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT page_path AS path, COUNT(*)::int AS count, MAX(visited_at) AS "lastVisited"
+       FROM analytics_page_visits
+       WHERE student_id = $1
+       GROUP BY page_path`,
+      [req.params.studentId]
+    );
+    res.json({ pages: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/analytics/:studentId/page-visits', async (req, res) => {
+  const { visitId, pagePath } = req.body || {};
+  if (typeof visitId !== 'string' || !visitId || visitId.length > 255 || !trackedPagePaths.has(pagePath)) {
+    return res.status(400).json({ error: 'A valid visit ID and tracked page path are required.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO analytics_page_visits (student_id, visit_id, page_path)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (student_id, visit_id) DO NOTHING
+       RETURNING id`,
+      [req.params.studentId, visitId, pagePath]
+    );
+    res.status(result.rowCount ? 201 : 200).json({ recorded: result.rowCount > 0 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- CLUBS ---
 app.get('/api/clubs/:studentId', async (req, res) => {
   try {
@@ -626,6 +716,13 @@ app.post('/api/migrate', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+initDb()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  })
+  .catch(err => {
+    console.error('Failed to initialize database; server was not started:', err);
+    process.exitCode = 1;
+  });

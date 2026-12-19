@@ -93,6 +93,33 @@ export const initDb = async () => {
         test_date TIMESTAMP
       );
 
+      CREATE TABLE IF NOT EXISTS test_practice_sets (
+        id VARCHAR(255) PRIMARY KEY,
+        student_id VARCHAR(255) REFERENCES students(id) ON DELETE CASCADE,
+        data JSONB NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS analytics_page_visits (
+        id BIGSERIAL PRIMARY KEY,
+        student_id VARCHAR(255) NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        visit_id VARCHAR(255) NOT NULL,
+        page_path VARCHAR(100) NOT NULL,
+        visited_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT analytics_page_visits_student_visit_unique UNIQUE (student_id, visit_id),
+        CONSTRAINT analytics_page_visits_known_page CHECK (
+          page_path IN ('/', '/daily', '/syllabus', '/gradebook', '/activities', '/notes',
+            '/notebook', '/diagram', '/clubs', '/test-practice', '/analytics', '/help')
+        )
+      );
+
+      CREATE INDEX IF NOT EXISTS analytics_page_visits_student_page_idx
+        ON analytics_page_visits (student_id, page_path);
+
+      CREATE INDEX IF NOT EXISTS analytics_page_visits_student_time_idx
+        ON analytics_page_visits (student_id, visited_at DESC);
+
       CREATE TABLE IF NOT EXISTS clubs (
         id VARCHAR(255) PRIMARY KEY,
         student_id VARCHAR(255) REFERENCES students(id) ON DELETE CASCADE,

@@ -10,6 +10,18 @@ const addToQueue = (type, studentId, data) => {
   window.dispatchEvent(new Event('sync_queue_updated'));
 };
 
+const addPageVisitToQueue = (studentId, visit) => {
+  const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+  const filtered = queue.filter(item => !(
+    item.type === 'analytics-page-visit' &&
+    item.studentId === studentId &&
+    item.data.visitId === visit.visitId
+  ));
+  filtered.push({ type: 'analytics-page-visit', studentId, data: visit, timestamp: Date.now() });
+  localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(filtered));
+  window.dispatchEvent(new Event('sync_queue_updated'));
+};
+
 export const api = {
   // --- SYNC MANAGEMENT ---
   getSyncQueue() {
@@ -22,6 +34,7 @@ export const api = {
 
     console.log(`Attempting to sync ${queue.length} items...`);
     const remaining = [];
+    let syncedPageVisit = false;
 
     for (const item of queue) {
       try {
@@ -33,7 +46,9 @@ export const api = {
           case 'diagrams': await this.saveDiagrams(item.studentId, item.data, true); success = true; break;
           case 'daily': await this.saveDailyTasks(item.studentId, item.data, true); success = true; break;
           case 'grades': await this.saveGrades(item.studentId, item.data, true); success = true; break;
+          case 'test-practice': await this.saveTestPracticeSets(item.studentId, item.data, true); success = true; break;
           case 'clubs': await this.saveClubs(item.studentId, item.data, true); success = true; break;
+          case 'analytics-page-visit': await this.recordPageVisit(item.studentId, item.data, true); success = true; syncedPageVisit = true; break;
         }
         if (!success) remaining.push(item);
       } catch (err) {
@@ -44,6 +59,7 @@ export const api = {
 
     localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remaining));
     window.dispatchEvent(new Event('sync_queue_updated'));
+    if (syncedPageVisit) window.dispatchEvent(new Event('page_usage_updated'));
   },
 
   // --- STUDENTS ---
@@ -193,6 +209,50 @@ export const api = {
       if (isSyncing) throw err;
       console.warn("Offline: Saving grades to sync queue");
       addToQueue('grades', studentId, grades);
+      return { offline: true };
+    }
+  },
+
+  // --- TEST PRACTICE ---
+  async getTestPracticeSets(studentId) {
+    const res = await fetch(`${API_URL}/test-practice/${studentId}`);
+    if (!res.ok) throw new Error(`Failed to load practice tests (${res.status})`);
+    return res.json();
+  },
+  async getPageUsage(studentId) {
+    const res = await fetch(`${API_URL}/analytics/${studentId}/page-usage`);
+    if (!res.ok) throw new Error(`Failed to load page usage (${res.status})`);
+    return res.json();
+  },
+  async recordPageVisit(studentId, visit, isSyncing = false) {
+    try {
+      const res = await fetch(`${API_URL}/analytics/${studentId}/page-visits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(visit),
+      });
+      if (!res.ok) throw new Error(`Failed to save page visit (${res.status}): ${await res.text()}`);
+      return res.json();
+    } catch (err) {
+      if (isSyncing) throw err;
+      if (!(err instanceof TypeError)) throw err;
+      addPageVisitToQueue(studentId, visit);
+      return { offline: true };
+    }
+  },
+  async saveTestPracticeSets(studentId, testSets, isSyncing = false) {
+    try {
+      const res = await fetch(`${API_URL}/test-practice/${studentId}/replace`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(testSets)
+      });
+      if (!res.ok) throw new Error(`Failed to save practice tests (${res.status}): ${await res.text()}`);
+      return res.json();
+    } catch (err) {
+      if (isSyncing) throw err;
+      if (!(err instanceof TypeError)) throw err;
+      addToQueue('test-practice', studentId, testSets);
       return { offline: true };
     }
   },
