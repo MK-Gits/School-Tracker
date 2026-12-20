@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle, Clock3, FileText, FileUp, Plus, Save, Trash2, X } from 'lucide-react';
 import { useStudent } from '../context/StudentContext';
 import { api } from '../utils/api';
@@ -53,6 +53,14 @@ const TestPractice = () => {
     const [page, setPage] = useState(0);
     const [secondsLeft, setSecondsLeft] = useState(null);
     const [result, setResult] = useState(null);
+    const [timingTest, setTimingTest] = useState(null);
+    const [timingEnabled, setTimingEnabled] = useState(false);
+    const [timingMinutes, setTimingMinutes] = useState(30);
+    const setsRef = useRef([]);
+
+    useEffect(() => {
+        setsRef.current = sets;
+    }, [sets]);
 
     useEffect(() => {
         let cancelled = false;
@@ -103,6 +111,31 @@ const TestPractice = () => {
         saveData(STORAGE_KEY, updatedSets);
     }, [currentStudent?.id]);
 
+    const saveQuizProgress = useCallback(async () => {
+        if (!quizSet) return;
+        const updatedSets = setsRef.current.map(testSet => testSet.id === quizSet.id
+            ? {
+                ...testSet,
+                progress: {
+                    answers,
+                    checkedAnswers,
+                    page,
+                },
+            }
+            : testSet);
+        await persistSets(updatedSets);
+    }, [answers, checkedAnswers, page, persistSets, quizSet]);
+
+    useEffect(() => {
+        if (mode !== 'quiz' || !quizSet) return undefined;
+        const saveTimer = window.setTimeout(() => {
+            saveQuizProgress().catch(saveError => {
+                console.error('Failed to save practice test progress', saveError);
+            });
+        }, 400);
+        return () => window.clearTimeout(saveTimer);
+    }, [answers, checkedAnswers, mode, page, quizSet, saveQuizProgress]);
+
     const finishQuiz = useCallback(async () => {
         if (!quizSet) return;
         const correct = quizSet.questions.reduce(
@@ -126,7 +159,7 @@ const TestPractice = () => {
             questionCount: quizSet.questions.length,
         };
         const updatedSets = sets.map(testSet => testSet.id === quizSet.id
-            ? { ...testSet, attempts: [...(testSet.attempts || []), attempt] }
+            ? { ...testSet, attempts: [...(testSet.attempts || []), attempt], progress: null }
             : testSet);
         try {
             await persistSets(updatedSets);
@@ -163,7 +196,7 @@ const TestPractice = () => {
         setEditingId(null);
         setDraft({
             title: '',
-            timeAllowed: 30,
+            timeAllowed: null,
             date: today(),
             questions: [makeQuestion()],
         });
@@ -202,7 +235,7 @@ const TestPractice = () => {
             setImportWarningsConfirmed(false);
             setDraft({
                 title: file.name.replace(/\.pdf$/i, ''),
-                timeAllowed: 30,
+                timeAllowed: null,
                 date: today(),
                 questions,
             });
@@ -309,7 +342,7 @@ const TestPractice = () => {
             ...draft,
             id: editingId || crypto.randomUUID(),
             title,
-            timeAllowed: Math.max(1, Number(draft.timeAllowed) || 1),
+            timeAllowed: null,
             questions: validQuestions.map(question => ({
                 ...question,
                 explanation: question.explanation.trim() || (
@@ -348,14 +381,25 @@ const TestPractice = () => {
         }
     };
 
-    const startQuiz = (testSet) => {
+    const startQuiz = (testSet, timed = false, minutes = 30) => {
+        const progress = testSet.progress;
         setQuizSet(testSet);
-        setAnswers({});
-        setCheckedAnswers({});
-        setPage(0);
+        setAnswers(progress?.answers || {});
+        setCheckedAnswers(progress?.checkedAnswers || {});
+        setPage(progress?.page || 0);
         setResult(null);
-        setSecondsLeft(Number(testSet.timeAllowed) * 60);
+        setSecondsLeft(timed ? Math.max(1, Number(minutes) || 30) * 60 : null);
         setMode('quiz');
+    };
+
+    const exitQuiz = async () => {
+        try {
+            await saveQuizProgress();
+        } catch (saveError) {
+            console.error('Failed to save practice test progress', saveError);
+            setError('Could not save partial progress. Please try again.');
+        }
+        setMode('library');
     };
 
     const currentQuestions = quizSet?.questions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) || [];
@@ -389,9 +433,6 @@ const TestPractice = () => {
                 <div className="grid gap-4 rounded-2xl border border-white/10 bg-surface/40 p-5 md:grid-cols-3">
                     <label className="text-sm text-gray-300 md:col-span-3">Test title
                         <input value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" placeholder="e.g. Biology Unit 4" />
-                    </label>
-                    <label className="text-sm text-gray-300">Time allowed (minutes)
-                        <input type="number" min="1" value={draft.timeAllowed} onChange={event => setDraft({ ...draft, timeAllowed: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" />
                     </label>
                     <label className="text-sm text-gray-300">Test date
                         <input type="date" value={draft.date} onChange={event => setDraft({ ...draft, date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" />
@@ -471,11 +512,11 @@ const TestPractice = () => {
             <section className="space-y-6">
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <button onClick={() => setMode('library')} className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white"><X size={16} /> Exit quiz</button>
+                        <button onClick={exitQuiz} className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white"><X size={16} /> Exit quiz</button>
                         <h1 className="text-3xl font-bold">{quizSet.title}</h1>
                         <p className="mt-1 text-gray-400">Questions {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, quizSet.questions.length)} of {quizSet.questions.length}</p>
                     </div>
-                    <div className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 font-mono text-lg ${secondsLeft < 60 ? 'border-red-400/30 text-red-300' : 'border-white/10 text-white'}`}><Clock3 size={18} /> {timeLabel}</div>
+                    {secondsLeft !== null && <div className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 font-mono text-lg ${secondsLeft < 60 ? 'border-red-400/30 text-red-300' : 'border-white/10 text-white'}`}><Clock3 size={18} /> {timeLabel}</div>}
                 </header>
                 {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
                 <div className="space-y-4">
@@ -585,7 +626,7 @@ const TestPractice = () => {
             <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
                     <h1 className="text-3xl font-bold">Test Practice</h1>
-                    <p className="mt-1 text-gray-400">Import a test PDF, review its questions, then practice with a timed quiz.</p>
+                    <p className="mt-1 text-gray-400">Import a test PDF, review its questions, then practice untimed or optionally enable timing.</p>
                 </div>
                 <div className="flex flex-wrap gap-3">
                     <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 px-4 py-3 font-semibold hover:bg-white/5 ${importing ? 'pointer-events-none opacity-60' : ''}`}>
@@ -595,6 +636,31 @@ const TestPractice = () => {
                     <button onClick={startNewSet} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold hover:bg-primary/80"><Plus size={18} /> Create Test</button>
                 </div>
             </header>
+
+            {timingTest && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="timing-dialog-title">
+                    <div className="w-full max-w-md space-y-5 rounded-2xl border border-white/10 bg-surface p-6 shadow-2xl">
+                        <h2 id="timing-dialog-title" className="text-xl font-bold">Start {timingTest.title}</h2>
+                        <label className="flex items-center gap-3 text-sm text-gray-200">
+                            <input type="checkbox" checked={timingEnabled} onChange={event => setTimingEnabled(event.target.checked)} className="h-4 w-4" />
+                            Enable timing
+                        </label>
+                        {timingEnabled && (
+                            <label className="block text-sm text-gray-300">Time limit (minutes)
+                                <input type="number" min="1" value={timingMinutes} onChange={event => setTimingMinutes(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" />
+                            </label>
+                        )}
+                        <div className="flex justify-end gap-3">
+                            <button type="button" onClick={() => setTimingTest(null)} className="rounded-xl border border-white/10 px-4 py-2 text-gray-300 hover:bg-white/5">Cancel</button>
+                            <button type="button" onClick={() => {
+                                const testToStart = timingTest;
+                                setTimingTest(null);
+                                startQuiz(testToStart, timingEnabled, timingMinutes);
+                            }} className="rounded-xl bg-primary px-4 py-2 font-semibold">Start</button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200"><AlertCircle size={17} className="mt-0.5 shrink-0" />{error}</p>}
             <p className="rounded-xl border border-white/5 bg-white/[0.03] p-4 text-sm text-gray-400">PDF import extracts selectable text only. Scanned/image-only documents need OCR and cannot be imported. If the test PDF has no answer key, import a separate answer-key PDF from the review screen; questions without a matching key will be identified and left ungraded.</p>
@@ -609,7 +675,7 @@ const TestPractice = () => {
                             return (
                                 <article key={testSet.id} className="space-y-4 rounded-2xl border border-white/10 bg-surface/30 p-5">
                                     <div className="flex items-start justify-between gap-3">
-                                        <div><h2 className="text-xl font-semibold">{testSet.title}</h2><p className="mt-1 text-sm text-gray-400">{formatDate(testSet.date)} · {testSet.timeAllowed} min · {testSet.questions.length} questions</p></div>
+                                        <div><h2 className="text-xl font-semibold">{testSet.title}</h2><p className="mt-1 text-sm text-gray-400">{formatDate(testSet.date)} · Untimed by default · {testSet.questions.length} questions</p></div>
                                         <button aria-label={`Delete ${testSet.title}`} onClick={() => deleteSet(testSet.id)} className="text-gray-500 hover:text-red-300"><Trash2 size={18} /></button>
                                     </div>
                                     <p className="text-sm text-gray-400">{score ? score.total > 0
@@ -617,7 +683,11 @@ const TestPractice = () => {
                                         : 'Latest attempt had no answer key to score against'
                                         : 'No score recorded yet'}</p>
                                     <div className="flex gap-2">
-                                        <button onClick={() => startQuiz(testSet)} className="flex-1 rounded-xl bg-primary px-4 py-2.5 font-semibold hover:bg-primary/80">Start Test</button>
+                                        <button onClick={() => {
+                                            setTimingEnabled(false);
+                                            setTimingMinutes(30);
+                                            setTimingTest(testSet);
+                                        }} className="flex-1 rounded-xl bg-primary px-4 py-2.5 font-semibold hover:bg-primary/80">{testSet.progress ? 'Resume Test' : 'Start Test'}</button>
                                         <button onClick={() => editSet(testSet)} className="rounded-xl border border-white/10 px-4 py-2.5 text-gray-300 hover:bg-white/5">Review / Edit</button>
                                     </div>
                                     {testSet.attempts?.length > 1 && <p className="text-xs text-gray-500">{testSet.attempts.length} attempts saved</p>}
