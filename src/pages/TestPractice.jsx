@@ -56,6 +56,11 @@ const TestPractice = () => {
     const [timingTest, setTimingTest] = useState(null);
     const [timingEnabled, setTimingEnabled] = useState(false);
     const [timingMinutes, setTimingMinutes] = useState(30);
+    const [reviewSet, setReviewSet] = useState(null);
+    const [reviewAttempt, setReviewAttempt] = useState(null);
+    const [finishConfirmOpen, setFinishConfirmOpen] = useState(false);
+    const [finishing, setFinishing] = useState(false);
+    const finishInProgressRef = useRef(false);
     const setsRef = useRef([]);
 
     useEffect(() => {
@@ -137,7 +142,15 @@ const TestPractice = () => {
     }, [answers, checkedAnswers, mode, page, quizSet, saveQuizProgress]);
 
     const finishQuiz = useCallback(async () => {
-        if (!quizSet) return;
+        if (finishInProgressRef.current) return;
+        finishInProgressRef.current = true;
+        setFinishing(true);
+        setFinishConfirmOpen(false);
+        if (!quizSet) {
+            finishInProgressRef.current = false;
+            setFinishing(false);
+            return;
+        }
         const correct = quizSet.questions.reduce(
             (total, question) => total + (
                 Number.isInteger(question.correctOption)
@@ -157,6 +170,9 @@ const TestPractice = () => {
             score: correct,
             total: gradedTotal,
             questionCount: quizSet.questions.length,
+            answers: { ...answers },
+            checkedAnswers: { ...checkedAnswers },
+            reviewed: false,
         };
         const updatedSets = sets.map(testSet => testSet.id === quizSet.id
             ? { ...testSet, attempts: [...(testSet.attempts || []), attempt], progress: null }
@@ -167,12 +183,16 @@ const TestPractice = () => {
             console.error('Failed to save practice test attempt', saveError);
             setError('Could not save this attempt to the database. Please check the connection and try again.');
             setSecondsLeft(null);
+            finishInProgressRef.current = false;
+            setFinishing(false);
             return;
         }
         setResult(attempt);
         setMode('result');
         setSecondsLeft(null);
-    }, [answers, persistSets, quizSet, sets]);
+        finishInProgressRef.current = false;
+        setFinishing(false);
+    }, [answers, checkedAnswers, persistSets, quizSet, sets]);
 
     useEffect(() => {
         if (mode !== 'quiz' || secondsLeft === null) return undefined;
@@ -383,6 +403,9 @@ const TestPractice = () => {
 
     const startQuiz = (testSet, timed = false, minutes = 30) => {
         const progress = testSet.progress;
+        finishInProgressRef.current = false;
+        setFinishing(false);
+        setFinishConfirmOpen(false);
         setQuizSet(testSet);
         setAnswers(progress?.answers || {});
         setCheckedAnswers(progress?.checkedAnswers || {});
@@ -400,6 +423,32 @@ const TestPractice = () => {
             setError('Could not save partial progress. Please try again.');
         }
         setMode('library');
+    };
+
+    const openAttemptReview = (testSet, attempt) => {
+        setReviewSet(testSet);
+        setReviewAttempt(attempt);
+        setMode('attempt-review');
+    };
+
+    const markAttemptReviewed = async () => {
+        if (!reviewSet || !reviewAttempt) return;
+        const reviewedAt = new Date().toISOString();
+        const updatedSets = sets.map(testSet => testSet.id === reviewSet.id
+            ? {
+                ...testSet,
+                attempts: (testSet.attempts || []).map(attempt => attempt.id === reviewAttempt.id
+                    ? { ...attempt, reviewed: true, reviewedAt }
+                    : attempt),
+            }
+            : testSet);
+        try {
+            await persistSets(updatedSets);
+            setReviewAttempt(previous => ({ ...previous, reviewed: true, reviewedAt }));
+        } catch (saveError) {
+            console.error('Failed to save parent/teacher review', saveError);
+            setError('Could not save the review status. Please try again.');
+        }
     };
 
     const currentQuestions = quizSet?.questions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) || [];
@@ -510,6 +559,18 @@ const TestPractice = () => {
     if (mode === 'quiz' && quizSet) {
         return (
             <section className="space-y-6">
+                {finishConfirmOpen && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="finish-confirm-title">
+                        <div className="w-full max-w-md space-y-5 rounded-2xl border border-white/10 bg-surface p-6 shadow-2xl">
+                            <h2 id="finish-confirm-title" className="text-xl font-bold">Finish this test?</h2>
+                            <p className="text-sm text-gray-400">This will submit the test once. Make sure you are ready before confirming.</p>
+                            <div className="flex justify-end gap-3">
+                                <button type="button" disabled={finishing} onClick={() => setFinishConfirmOpen(false)} className="rounded-xl border border-white/10 px-4 py-2 text-gray-300 hover:bg-white/5 disabled:opacity-50">Cancel</button>
+                                <button type="button" disabled={finishing} onClick={finishQuiz} className="rounded-xl bg-primary px-4 py-2 font-semibold disabled:opacity-50">{finishing ? 'Submitting...' : 'Yes, Finish Test'}</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <button onClick={exitQuiz} className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white"><X size={16} /> Exit quiz</button>
@@ -596,8 +657,70 @@ const TestPractice = () => {
                     <button disabled={page === 0} onClick={() => setPage(value => value - 1)} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-3 disabled:opacity-40"><ArrowLeft size={17} /> Previous 10</button>
                     {page + 1 < pageCount
                         ? <button onClick={() => setPage(value => value + 1)} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold">Next 10 <ArrowRight size={17} /></button>
-                        : <button onClick={finishQuiz} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold"><CheckCircle size={17} /> Finish Test</button>}
+                        : <button disabled={finishing} onClick={() => setFinishConfirmOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold disabled:opacity-50"><CheckCircle size={17} /> Finish Test</button>}
                 </footer>
+            </section>
+        );
+    }
+
+    if (mode === 'attempt-review' && reviewSet && reviewAttempt) {
+        const attemptAnswers = reviewAttempt.answers || {};
+        return (
+            <section className="space-y-6">
+                <header className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <button onClick={() => setMode('library')} className="mb-3 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white"><ArrowLeft size={16} /> Back to tests</button>
+                        <h1 className="text-3xl font-bold">Parent / Teacher Review</h1>
+                        <p className="mt-1 text-gray-400">{reviewSet.title} · Completed {new Date(reviewAttempt.completedAt).toLocaleString()}</p>
+                    </div>
+                    <button
+                        onClick={markAttemptReviewed}
+                        disabled={reviewAttempt.reviewed}
+                        className="rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 font-semibold text-green-200 disabled:opacity-60"
+                    >
+                        {reviewAttempt.reviewed ? 'Reviewed' : 'Mark as reviewed'}
+                    </button>
+                </header>
+                {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+                {!reviewAttempt.answers && (
+                    <p className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">Answer details are not available for attempts saved before answer review was added.</p>
+                )}
+                <div className="space-y-4">
+                    {reviewSet.questions.map((question, index) => {
+                        const studentAnswer = attemptAnswers[question.id];
+                        const hasAnswerKey = Number.isInteger(question.correctOption) || (isFreeResponse(question) && Boolean(question.correctAnswer?.trim()));
+                        const correct = Number.isInteger(question.correctOption)
+                            ? studentAnswer === question.correctOption
+                            : isFreeResponse(question) && question.correctAnswer?.trim()
+                                ? normalizeFreeResponse(studentAnswer) === normalizeFreeResponse(question.correctAnswer)
+                                : null;
+                        const studentAnswerText = Number.isInteger(question.correctOption)
+                            ? Number.isInteger(studentAnswer)
+                                ? `${String.fromCharCode(65 + studentAnswer)}. ${question.options[studentAnswer]}`
+                                : 'Not answered'
+                            : String(studentAnswer ?? '').trim() || 'Not answered';
+                        const correctAnswerText = Number.isInteger(question.correctOption)
+                            ? `${String.fromCharCode(65 + question.correctOption)}. ${question.options[question.correctOption]}`
+                            : question.correctAnswer || 'No answer key';
+                        return (
+                            <article key={question.id} className="rounded-2xl border border-white/10 bg-surface/30 p-5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <h2 className="font-semibold">{index + 1}. {question.prompt}</h2>
+                                    {hasAnswerKey && (
+                                        <span className={`shrink-0 rounded-lg px-2 py-1 text-xs font-bold ${correct ? 'bg-green-500/15 text-green-300' : 'bg-red-500/15 text-red-300'}`}>
+                                            {correct ? 'Correct' : 'Wrong'}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                                    <div className="rounded-xl bg-black/20 p-3"><p className="text-xs uppercase text-gray-500">Student answer</p><p className="mt-1 text-gray-200">{studentAnswerText}</p></div>
+                                    <div className="rounded-xl bg-green-500/5 p-3"><p className="text-xs uppercase text-gray-500">Correct answer</p><p className="mt-1 text-green-200">{correctAnswerText}</p></div>
+                                </div>
+                                {question.explanation && <p className="mt-3 text-sm text-gray-400">{question.explanation}</p>}
+                            </article>
+                        );
+                    })}
+                </div>
             </section>
         );
     }
@@ -616,7 +739,10 @@ const TestPractice = () => {
                         : 'No answer key was available to score this test.'}
                 </p>
                 <p className="text-sm text-gray-500">Completed {new Date(result.completedAt).toLocaleString()}</p>
-                <button onClick={() => setMode('library')} className="rounded-xl bg-primary px-5 py-3 font-semibold">Back to Test Practice</button>
+                <div className="flex flex-wrap justify-center gap-3">
+                    <button onClick={() => openAttemptReview(quizSet, result)} className="rounded-xl border border-white/10 px-5 py-3 font-semibold hover:bg-white/5">Review Answers</button>
+                    <button onClick={() => setMode('library')} className="rounded-xl bg-primary px-5 py-3 font-semibold">Back to Test Practice</button>
+                </div>
             </section>
         );
     }
@@ -690,7 +816,15 @@ const TestPractice = () => {
                                         }} className="flex-1 rounded-xl bg-primary px-4 py-2.5 font-semibold hover:bg-primary/80">{testSet.progress ? 'Resume Test' : 'Start Test'}</button>
                                         <button onClick={() => editSet(testSet)} className="rounded-xl border border-white/10 px-4 py-2.5 text-gray-300 hover:bg-white/5">Review / Edit</button>
                                     </div>
-                                    {testSet.attempts?.length > 1 && <p className="text-xs text-gray-500">{testSet.attempts.length} attempts saved</p>}
+                                    {testSet.attempts?.length > 0 && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <p className="text-xs text-gray-500">
+                                                {testSet.attempts.length} attempt{testSet.attempts.length === 1 ? '' : 's'} saved
+                                                {testSet.attempts.at(-1)?.reviewed ? ' · Parent/teacher reviewed' : ' · Awaiting parent/teacher review'}
+                                            </p>
+                                            <button onClick={() => openAttemptReview(testSet, testSet.attempts.at(-1))} className="text-sm font-semibold text-primary hover:text-accent">Review answers</button>
+                                        </div>
+                                    )}
                                 </article>
                             );
                         })}
