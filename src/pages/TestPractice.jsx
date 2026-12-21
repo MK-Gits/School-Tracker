@@ -27,6 +27,32 @@ const normalizeFreeResponse = answer => String(answer ?? '')
     .replace(/[$,]/g, '')
     .replace(/\s+/g, '');
 
+const isThirdGrade = grade => /\b(?:3rd|third|grade\s*3|3)\b/i.test(String(grade ?? ''));
+
+const isMathTest = (testSet, question) => /\b(?:math|mathematics|number|addition|subtraction|multiplication|division|fraction|geometry|measurement|length|width|height)\b/i
+    .test(`${testSet?.title || ''} ${question?.prompt || ''}`);
+
+const extractNumbers = answer => {
+    const matches = String(answer ?? '').match(/-?\d+(?:,\d{3})*(?:\.\d+)?(?:\/-?\d+(?:\.\d+)?)?/g) || [];
+    return matches.map(match => {
+        if (match.includes('/')) {
+            const [numerator, denominator] = match.split('/').map(Number);
+            return denominator ? numerator / denominator : Number.NaN;
+        }
+        return Number(match.replace(/,/g, ''));
+    }).filter(Number.isFinite);
+};
+
+const freeResponseMatches = (studentAnswer, correctAnswer, question, testSet, grade) => {
+    if (normalizeFreeResponse(studentAnswer) === normalizeFreeResponse(correctAnswer)) return true;
+    if (!isThirdGrade(grade) || !isMathTest(testSet, question)) return false;
+
+    const correctNumbers = extractNumbers(correctAnswer);
+    const studentNumbers = extractNumbers(studentAnswer);
+    return correctNumbers.length === 1
+        && studentNumbers.some(number => number === correctNumbers[0]);
+};
+
 const formatDate = (date) => {
     if (!date) return 'No date set';
     return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
@@ -156,7 +182,7 @@ const TestPractice = () => {
                 Number.isInteger(question.correctOption)
                     ? answers[question.id] === question.correctOption ? 1 : 0
                     : isFreeResponse(question) && question.correctAnswer?.trim()
-                        ? normalizeFreeResponse(answers[question.id]) === normalizeFreeResponse(question.correctAnswer) ? 1 : 0
+                        ? freeResponseMatches(answers[question.id], question.correctAnswer, question, quizSet, currentStudent?.grade) ? 1 : 0
                         : 0
             ),
             0,
@@ -592,7 +618,7 @@ const TestPractice = () => {
                             ? Boolean(question.correctAnswer?.trim())
                             : Number.isInteger(question.correctOption);
                         const isCorrect = freeResponse
-                            ? hasAnswerKey && normalizeFreeResponse(selected) === normalizeFreeResponse(question.correctAnswer)
+                            ? hasAnswerKey && freeResponseMatches(selected, question.correctAnswer, question, quizSet, currentStudent?.grade)
                             : selected === question.correctOption;
                         return (
                             <article key={question.id} className="space-y-4 rounded-2xl border border-white/10 bg-surface/30 p-5">
@@ -692,7 +718,7 @@ const TestPractice = () => {
                         const correct = Number.isInteger(question.correctOption)
                             ? studentAnswer === question.correctOption
                             : isFreeResponse(question) && question.correctAnswer?.trim()
-                                ? normalizeFreeResponse(studentAnswer) === normalizeFreeResponse(question.correctAnswer)
+                                ? freeResponseMatches(studentAnswer, question.correctAnswer, question, reviewSet, currentStudent?.grade)
                                 : null;
                         const studentAnswerText = Number.isInteger(question.correctOption)
                             ? Number.isInteger(studentAnswer)
