@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "node server/index.js",
-    "client": "vite",
+    "client": "vite --host 0.0.0.0",
     "build": "vite build",
     "lint": "eslint .",
     "test": "vitest run",

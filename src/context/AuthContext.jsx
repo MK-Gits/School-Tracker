@@ -3,7 +3,8 @@ import React, { createContext, useContext, useState } from 'react';
 
 const AuthContext = createContext(null);
 const AUTH_STORAGE_KEY = 'edutracker_auth';
-const API_URL = 'http://localhost:3000/api';
+const API_URL = import.meta.env.VITE_API_URL
+  || `${window.location.protocol}//${window.location.hostname}:3000/api`;
 
 export const useAuth = () => useContext(AuthContext);
 

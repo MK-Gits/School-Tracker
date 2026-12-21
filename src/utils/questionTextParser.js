@@ -1,3 +1,5 @@
+import { createId } from './id';
+
 const questionStart = /^\s*(?:question\s*)?(\d{1,3})[.)]\s+(.+)$/i;
 const optionStart = /^\s*(?:\(([A-D])\)|([A-D])[.)\-—:])\s*(.*)$/i;
 const pageHeader = /Algebra 1 Comprehensive Practice Exam & Study Guide/i;
@@ -191,7 +193,7 @@ const parseFreeResponseQuestions = (lines, answers) => {
 
         const solution = answers.get(current.number);
         questions.push({
-            id: crypto.randomUUID(),
+            id: createId(),
             type: 'free-response',
             prompt,
             options: [],
@@ -283,7 +285,7 @@ const parseQuestions = (lines, solutions) => {
         const hasCorrectOption = Number.isInteger(solution?.correctOption) &&
             Boolean(question.options[solution.correctOption]);
         return {
-            id: crypto.randomUUID(),
+            id: createId(),
             type: 'multiple-choice',
             prompt: question.prompt,
             options: question.options,

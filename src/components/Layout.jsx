@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useStudent } from '../context/StudentContext';
 import { api } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { createId } from '../utils/id';
 const Layout = ({ children }) => {
     const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
     const [isProfileModalOpen, setIsProfileModalOpen] = React.useState(false);
@@ -21,7 +22,7 @@ const Layout = ({ children }) => {
         if (!currentStudent?.id) return;
         const key = `${currentStudent.id}:${location.key || ''}:${location.pathname}`;
         if (activeVisitRef.current?.key === key) return;
-        const visit = { visitId: crypto.randomUUID(), pagePath: location.pathname };
+        const visit = { visitId: createId(), pagePath: location.pathname };
         activeVisitRef.current = { key, visitId: visit.visitId };
 
         api.recordPageVisit(currentStudent.id, visit)

@@ -4,6 +4,7 @@ import { useStudent } from '../context/StudentContext';
 import { api } from '../utils/api';
 import { loadData, saveData } from '../utils/storage';
 import { extractAnswerKeyFromPdf, extractQuestionsFromPdf } from '../utils/pdfQuestionParser';
+import { createId } from '../utils/id';
 
 const STORAGE_KEY = 'test_practice_sets';
 const PAGE_SIZE = 10;
@@ -14,7 +15,7 @@ const today = () => {
 };
 const makeQuestion = () => ({
     type: 'multiple-choice',
-    id: crypto.randomUUID(),
+    id: createId(),
     prompt: '',
     options: ['', '', '', ''],
     correctOption: null,
@@ -29,9 +30,6 @@ const normalizeFreeResponse = answer => String(answer ?? '')
 
 const isThirdGrade = grade => /\b(?:3rd|third|grade\s*3|3)\b/i.test(String(grade ?? ''));
 
-const isMathTest = (testSet, question) => /\b(?:math|mathematics|number|addition|subtraction|multiplication|division|fraction|geometry|measurement|length|width|height)\b/i
-    .test(`${testSet?.title || ''} ${question?.prompt || ''}`);
-
 const extractNumbers = answer => {
     const matches = String(answer ?? '').match(/-?\d+(?:,\d{3})*(?:\.\d+)?(?:\/-?\d+(?:\.\d+)?)?/g) || [];
     return matches.map(match => {
@@ -43,14 +41,24 @@ const extractNumbers = answer => {
     }).filter(Number.isFinite);
 };
 
-const freeResponseMatches = (studentAnswer, correctAnswer, question, testSet, grade) => {
+const freeResponseMatches = (studentAnswer, correctAnswer, grade) => {
     if (normalizeFreeResponse(studentAnswer) === normalizeFreeResponse(correctAnswer)) return true;
-    if (!isThirdGrade(grade) || !isMathTest(testSet, question)) return false;
+    if (!isThirdGrade(grade)) return false;
 
     const correctNumbers = extractNumbers(correctAnswer);
     const studentNumbers = extractNumbers(studentAnswer);
     return correctNumbers.length === 1
         && studentNumbers.some(number => number === correctNumbers[0]);
+};
+
+const freeResponseExplanation = (question) => {
+    if (!isFreeResponse(question) || !question.correctAnswer?.trim()) {
+        return question.explanation || '';
+    }
+    const correctAnswer = question.correctAnswer.trim();
+    const explanation = question.explanation?.trim() || '';
+    if (explanation.toLowerCase().includes(correctAnswer.toLowerCase())) return explanation;
+    return `Correct answer: ${correctAnswer}.${explanation ? ` ${explanation}` : ''}`;
 };
 
 const formatDate = (date) => {
@@ -182,7 +190,7 @@ const TestPractice = () => {
                 Number.isInteger(question.correctOption)
                     ? answers[question.id] === question.correctOption ? 1 : 0
                     : isFreeResponse(question) && question.correctAnswer?.trim()
-                        ? freeResponseMatches(answers[question.id], question.correctAnswer, question, quizSet, currentStudent?.grade) ? 1 : 0
+                        ? freeResponseMatches(answers[question.id], question.correctAnswer, currentStudent?.grade) ? 1 : 0
                         : 0
             ),
             0,
@@ -191,7 +199,7 @@ const TestPractice = () => {
             Number.isInteger(question.correctOption) || (isFreeResponse(question) && question.correctAnswer?.trim()),
         ).length;
         const attempt = {
-            id: crypto.randomUUID(),
+            id: createId(),
             completedAt: new Date().toISOString(),
             score: correct,
             total: gradedTotal,
@@ -386,7 +394,7 @@ const TestPractice = () => {
         }
         const savedSet = {
             ...draft,
-            id: editingId || crypto.randomUUID(),
+            id: editingId || createId(),
             title,
             timeAllowed: null,
             questions: validQuestions.map(question => ({
@@ -618,7 +626,7 @@ const TestPractice = () => {
                             ? Boolean(question.correctAnswer?.trim())
                             : Number.isInteger(question.correctOption);
                         const isCorrect = freeResponse
-                            ? hasAnswerKey && freeResponseMatches(selected, question.correctAnswer, question, quizSet, currentStudent?.grade)
+                            ? hasAnswerKey && freeResponseMatches(selected, question.correctAnswer, currentStudent?.grade)
                             : selected === question.correctOption;
                         return (
                             <article key={question.id} className="space-y-4 rounded-2xl border border-white/10 bg-surface/30 p-5">
@@ -668,7 +676,7 @@ const TestPractice = () => {
                                         <div>
                                             <h3 className="text-xs font-bold uppercase tracking-wider text-primary">Explanation</h3>
                                             <p className="mt-1 text-sm leading-relaxed text-gray-200">
-                                                {question.explanation || (!hasAnswerKey
+                                                {freeResponseExplanation(question) || (!hasAnswerKey
                                                     ? 'No answer key is available for this question.'
                                                     : 'No explanation was provided for this question.')}
                                             </p>
@@ -718,7 +726,7 @@ const TestPractice = () => {
                         const correct = Number.isInteger(question.correctOption)
                             ? studentAnswer === question.correctOption
                             : isFreeResponse(question) && question.correctAnswer?.trim()
-                                ? freeResponseMatches(studentAnswer, question.correctAnswer, question, reviewSet, currentStudent?.grade)
+                                ? freeResponseMatches(studentAnswer, question.correctAnswer, currentStudent?.grade)
                                 : null;
                         const studentAnswerText = Number.isInteger(question.correctOption)
                             ? Number.isInteger(studentAnswer)
@@ -742,7 +750,7 @@ const TestPractice = () => {
                                     <div className="rounded-xl bg-black/20 p-3"><p className="text-xs uppercase text-gray-500">Student answer</p><p className="mt-1 text-gray-200">{studentAnswerText}</p></div>
                                     <div className="rounded-xl bg-green-500/5 p-3"><p className="text-xs uppercase text-gray-500">Correct answer</p><p className="mt-1 text-green-200">{correctAnswerText}</p></div>
                                 </div>
-                                {question.explanation && <p className="mt-3 text-sm text-gray-400">{question.explanation}</p>}
+                                {freeResponseExplanation(question) && <p className="mt-3 text-sm text-gray-400">{freeResponseExplanation(question)}</p>}
                             </article>
                         );
                     })}
