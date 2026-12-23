@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle, Clock3, FileText, FileUp, Plus, Save, Trash2, X } from 'lucide-react';
 import { useStudent } from '../context/StudentContext';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 import { loadData, saveData } from '../utils/storage';
 import { extractAnswerKeyFromPdf, extractQuestionsFromPdf } from '../utils/pdfQuestionParser';
@@ -72,6 +73,8 @@ const formatDate = (date) => {
 
 const TestPractice = () => {
     const { currentStudent } = useStudent();
+    const { auth } = useAuth();
+    const isGuest = Boolean(auth?.guest);
     const [sets, setSets] = useState([]);
     const [mode, setMode] = useState('library');
     const [editingId, setEditingId] = useState(null);
@@ -563,13 +566,15 @@ const TestPractice = () => {
                                 <textarea value={question.prompt} onChange={event => updateQuestion(question.id, { prompt: event.target.value })} rows="2" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" />
                             </label>
                             {isFreeResponse(question)
-                                ? <label className="block text-sm text-gray-300">Correct answer
-                                    <input value={question.correctAnswer || ''} onChange={event => updateQuestion(question.id, { correctAnswer: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" placeholder="Leave blank if no answer key is available" />
-                                </label>
+                                ? isGuest
+                                    ? <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">Correct answer is hidden for students.</div>
+                                    : <label className="block text-sm text-gray-300">Correct answer
+                                        <input value={question.correctAnswer || ''} onChange={event => updateQuestion(question.id, { correctAnswer: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" placeholder="Leave blank if no answer key is available" />
+                                    </label>
                                 : <div className="grid gap-3 md:grid-cols-2">
                                     {question.options.map((option, optionIndex) => (
                                         <label key={optionIndex} className="flex items-center gap-3 rounded-lg border border-white/5 bg-black/20 p-3 text-sm text-gray-300">
-                                            <input type="radio" name={`correct-${question.id}`} checked={question.correctOption === optionIndex} onChange={() => updateQuestion(question.id, { correctOption: optionIndex })} aria-label={`Mark choice ${String.fromCharCode(65 + optionIndex)} correct`} />
+                                            {!isGuest && <input type="radio" name={`correct-${question.id}`} checked={question.correctOption === optionIndex} onChange={() => updateQuestion(question.id, { correctOption: optionIndex })} aria-label={`Mark choice ${String.fromCharCode(65 + optionIndex)} correct`} />}
                                             <span className="w-full">
                                                 <span className="mb-1 block text-xs text-gray-500">Choice {String.fromCharCode(65 + optionIndex)}</span>
                                                 <input value={option} onChange={event => updateQuestion(question.id, { options: question.options.map((value, i) => i === optionIndex ? event.target.value : value) })} className="w-full border-b border-white/10 bg-transparent py-1 text-white focus:border-primary focus:outline-none" />
@@ -577,9 +582,11 @@ const TestPractice = () => {
                                         </label>
                                     ))}
                                 </div>}
-                            <label className="block text-sm text-gray-300">Explanation (shown after answering)
-                                <textarea value={question.explanation} onChange={event => updateQuestion(question.id, { explanation: event.target.value })} rows="2" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" placeholder={Number.isInteger(question.correctOption) ? 'Explain why this answer is correct' : 'No answer key is available for this question'} />
-                            </label>
+                            {isGuest
+                                ? <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">Explanation and answer-key details are hidden for students.</div>
+                                : <label className="block text-sm text-gray-300">Explanation (shown after answering)
+                                    <textarea value={question.explanation} onChange={event => updateQuestion(question.id, { explanation: event.target.value })} rows="2" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-white" placeholder={Number.isInteger(question.correctOption) ? 'Explain why this answer is correct' : 'No answer key is available for this question'} />
+                                </label>}
                         </article>
                     ))}
                     <button onClick={() => setDraft({ ...draft, questions: [...draft.questions, makeQuestion()] })} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-gray-300 hover:bg-white/5">
@@ -848,7 +855,7 @@ const TestPractice = () => {
                                             setTimingMinutes(30);
                                             setTimingTest(testSet);
                                         }} className="flex-1 rounded-xl bg-primary px-4 py-2.5 font-semibold hover:bg-primary/80">{testSet.progress ? 'Resume Test' : 'Start Test'}</button>
-                                        <button onClick={() => editSet(testSet)} className="rounded-xl border border-white/10 px-4 py-2.5 text-gray-300 hover:bg-white/5">Review / Edit</button>
+                                        {!isGuest && <button onClick={() => editSet(testSet)} className="rounded-xl border border-white/10 px-4 py-2.5 text-gray-300 hover:bg-white/5">Review / Edit</button>}
                                     </div>
                                     {testSet.attempts?.length > 0 && (
                                         <div className="flex flex-wrap items-center justify-between gap-2">
