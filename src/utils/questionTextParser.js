@@ -1,17 +1,12 @@
 import { createId } from './id.js';
 
 const questionStart = /^\s*(?:question\s*)?(\d{1,3})[.)]\s+(.+)$/i;
-const optionStart = /^\s*(?:\(([A-D])\)|([A-D])[.)\-—:])\s*(.*)$/i;
+const optionStart = /^\s*(?:\(([A-E])\)|([A-E])[.)\-—:])\s*(.*)$/i;
 const pageHeader = /Algebra 1 Comprehensive Practice Exam & Study Guide/i;
 
 const splitInlineChoices = (line) => {
-    const markers = [...line.matchAll(/(?:\(([A-D])\)|\b([A-D])[.)])(?=\s)/gi)];
-    if (markers.length < 3) return [line];
-
-    const letters = markers.map(marker => (marker[1] || marker[2]).toUpperCase().charCodeAt(0) - 65);
-    if (letters[0] !== 0 || letters.some((letter, index) => index > 0 && letter !== letters[index - 1] + 1)) {
-        return [line];
-    }
+    const markers = [...line.matchAll(/(?:\(([A-E])\)|\b([A-E])[.)])(?=\s)/gi)];
+    if (markers.length < 2) return [line];
 
     const parts = [];
     let start = 0;
@@ -39,12 +34,26 @@ const isPageNoise = (line) => pageHeader.test(line) || /^page\s+\d+$/i.test(line
 const isAnswerSection = (line) => {
     const normalized = line.trim();
     if (!normalized) return false;
-    return /^(?:day\s+\d+\s*[-–—]\s*)?(?:answers?\b.*(?:explanation|rationale|quick\s*(?:method|methods)|key|sheet)|answer\s*(?:key|sheet)\b|solutions?\b(?:.*(?:answer|explanation|rationale|method))?|(?:master\s+teacher|teacher(?:'s)?).*?(?:answer\s*(?:key|sheet)|solutions?)|.*\bscoring\s+(?:key|guide)\b)/i.test(normalized);
+    return /(?:master\s+teacher|teacher(?:'s)?\s+answer|teacher.*answer\s*(?:key|sheet)|answer\s*(?:key|sheet)\b|answers?\s*[&+]\s*step[- ]by[- ]step\s+explanations?|answers?\s*[&+]\s*quick\s*(?:method|methods)|solutions?\b.*(?:answer|explanation|rationale|method)|\bscoring\s+(?:key|guide)\b)/i.test(normalized);
 };
 
 const matchAnswerEntry = (line) => {
+    const teacherTableMatch = line.match(
+        /^\s*(\d{1,3})\s+(?:\(([A-E])\)|([A-E])[.)])\s*(.*)$/i,
+    );
+    if (teacherTableMatch) {
+        const letter = teacherTableMatch[2] || teacherTableMatch[3];
+        const remainder = (teacherTableMatch[4] || '').trim();
+        const explanationStart = remainder.search(/\s+[—–-]\s+/);
+        return {
+            number: Number(teacherTableMatch[1]),
+            correctOption: letter.toUpperCase().charCodeAt(0) - 65,
+            explanation: explanationStart >= 0 ? remainder.slice(explanationStart).replace(/^\s+[—–-]\s+/, '').trim() : '',
+        };
+    }
+
     const labeledAnswerMatch = line.match(
-        /^\s*(?:question\s*)?(\d{1,3})\s*[.)\-:]\s*(?:answer\s*(?:is\s*)?\s*:?\s*)([A-D])(?:\s*(?:[-—–:.)]\s*)?(?:explanation|rationale)\s*:?\s*(.*))?$/i,
+        /^\s*(?:question\s*)?(\d{1,3})\s*[.)\-:]\s*(?:answer\s*(?:is\s*)?\s*:?\s*)([A-E])(?:\s*(?:[-—–:.)]\s*)?(?:explanation|rationale)\s*:?\s*(.*))?$/i,
     );
     if (labeledAnswerMatch) {
         return {
@@ -55,7 +64,7 @@ const matchAnswerEntry = (line) => {
     }
 
     const numberedLetterMatch = line.match(
-        /^\s*(?:question\s*)?(\d{1,3})\s*[.)\-:]\s*(?:answer\s*(?:is\s*)?\s*:?\s*)?\(([A-D])\)\s*(.*)$/i,
+        /^\s*(?:question\s*)?(\d{1,3})\s*[.)\-:]\s*(?:answer\s*(?:is\s*)?\s*:?\s*)?\(([A-E])\)\s*(.*)$/i,
     );
     if (numberedLetterMatch) {
         return {
@@ -66,7 +75,7 @@ const matchAnswerEntry = (line) => {
     }
 
     const match = line.match(
-        /^\s*(?:question\s*)?(\d{1,3})\s*[.)-:]\s*(?:answer\s*(?:is\s*)?\s*:?\s*)?(?:([A-D])\s*$|([A-D])\s*(?:[-—–:.)[(]\s*(.*))?)$/i,
+        /^\s*(?:question\s*)?(\d{1,3})\s*[.)-:]\s*(?:answer\s*(?:is\s*)?\s*:?\s*)?(?:([A-E])\s*$|([A-E])\s*(?:[-—–:.)[(]\s*(.*))?)$/i,
     );
     if (!match) return null;
 
@@ -154,6 +163,22 @@ const parseWrittenAnswers = (lines) => {
             continue;
         }
 
+        const standaloneNumber = line.match(/^\s*(\d{1,3})[.)]\s*$/);
+        if (standaloneNumber) {
+            saveCurrent();
+            current = {
+                number: Number(standaloneNumber[1]),
+                answer: '',
+                explanation: '',
+            };
+            continue;
+        }
+        if (current && !current.answer) {
+            current.answer = line.trim();
+            continue;
+        }
+
+        const genericEntryMatch = line.match(/^\s*(\d{1,3})[.)]\s*(.+)$/);
         const subjectAnswerMatch = line.match(/^\s*(\d{1,3})[.)]\s+.+?\s+[—–-]\s*(.+)$/);
         if (subjectAnswerMatch) {
             saveCurrent();
@@ -176,6 +201,28 @@ const parseWrittenAnswers = (lines) => {
             continue;
         }
 
+        if (genericEntryMatch) {
+            saveCurrent();
+            const originalAnswer = genericEntryMatch[2].trim();
+            let answer = originalAnswer;
+            const arrowParts = answer.split(/⇒|=›|→|->/);
+            if (arrowParts.length > 1) answer = arrowParts.at(-1).trim();
+            const equalsParts = answer.split(/\s=\s|=\s(?=[^\d]*(?:\d|[√{([]))/);
+            if (equalsParts.length > 1) answer = equalsParts.at(-1).trim();
+            if (!answer) answer = originalAnswer;
+            answer = answer
+                .replace(/\b(?:explanation|rationale)\s*:\s*.*/i, '')
+                .replace(/[.,;]\s*$/, '')
+                .trim();
+            if (!answer) answer = originalAnswer;
+            current = {
+                number: Number(genericEntryMatch[1]),
+                answer,
+                explanation: '',
+            };
+            continue;
+        }
+
         if (!current) continue;
         const explanationMatch = line.match(/^\s*explanation\s*:\s*(.*)$/i);
         const shortcutMatch = line.match(/^\s*quick shortcut\s*:\s*(.*)$/i);
@@ -190,6 +237,48 @@ const parseWrittenAnswers = (lines) => {
     saveCurrent();
 
     return answers;
+};
+
+const parseFallbackFreeResponseQuestions = (lines, answers) => {
+    const solutionStart = lines.findIndex(isAnswerSection);
+    const questionLines = solutionStart >= 0 ? lines.slice(0, solutionStart) : lines;
+    const questions = [];
+    let current = null;
+
+    const saveCurrent = () => {
+        if (!current) return;
+        if (current.lines.some(line => optionStart.test(line))) return;
+        const prompt = current.lines
+            .filter(line => !/^\s*answer\s*&?\s*explanation\s*:/i.test(line))
+            .filter(line => !/^\s*answer\s*:\s*$/i.test(line))
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!prompt) return;
+        const solution = answers.get(current.number);
+        questions.push({
+            id: createId(),
+            type: 'free-response',
+            prompt,
+            options: [],
+            correctOption: null,
+            correctAnswer: solution?.answer || '',
+            explanation: solution?.explanation || 'No answer key is available for this question.',
+            questionNumber: current.number,
+        });
+    };
+
+    for (const line of questionLines) {
+        const questionMatch = line.match(questionStart);
+        if (questionMatch) {
+            saveCurrent();
+            current = { number: Number(questionMatch[1]), lines: [questionMatch[2]] };
+        } else if (current && !isPageNoise(line) && !/^Part\s+[IVX]+:/i.test(line)) {
+            current.lines.push(line);
+        }
+    }
+    saveCurrent();
+    return questions;
 };
 
 const parseFreeResponseQuestions = (lines, answers) => {
@@ -244,7 +333,13 @@ const parseQuestions = (lines, solutions) => {
     let current = null;
 
     const saveCurrent = () => {
-        if (current?.prompt && current.options.some(Boolean)) parsed.push(current);
+        if (current?.prompt && current.options.some(Boolean)) {
+            const optionCount = current.optionCount || 4;
+            parsed.push({
+                ...current,
+                options: current.options.slice(0, optionCount),
+            });
+        }
     };
 
     for (const line of lines) {
@@ -255,8 +350,9 @@ const parseQuestions = (lines, solutions) => {
             current = {
                 number: Number(questionMatch[1]),
                 prompt: questionMatch[2],
-                options: ['', '', '', ''],
+                options: ['', '', '', '', ''],
                 lastOption: -1,
+                optionCount: 0,
             };
             continue;
         }
@@ -268,6 +364,7 @@ const parseQuestions = (lines, solutions) => {
             const optionIndex = (optionMatch[1] || optionMatch[2]).toUpperCase().charCodeAt(0) - 65;
             current.options[optionIndex] = optionMatch[3].trim();
             current.lastOption = optionIndex;
+            current.optionCount = Math.max(current.optionCount, optionIndex + 1);
         } else if (current.lastOption >= 0) {
             current.options[current.lastOption] = `${current.options[current.lastOption]} ${line}`.trim();
         } else {
@@ -290,7 +387,7 @@ const parseQuestions = (lines, solutions) => {
     return [...uniqueQuestions.values()].sort((a, b) => a.number - b.number).map(question => {
         const inlineText = [question.prompt, ...question.options].join(' ');
         const inlineMatch = inlineText.match(
-            /\b(?:correct\s+answer|answer)\s*(?:is\s*)?[:=-]\s*([A-D])\b(?:\s*(?:[-—–.)]\s*)?(?:explanation|rationale)\s*[:-]?\s*(.*))?/i,
+            /\b(?:correct\s+answer|answer)\s*(?:is\s*)?[:=-]\s*([A-E])\b(?:\s*(?:[-—–.)]\s*)?(?:explanation|rationale)\s*[:-]?\s*(.*))?/i,
         );
         const inlineSolution = inlineMatch ? {
             correctOption: inlineMatch[1].toUpperCase().charCodeAt(0) - 65,
@@ -330,11 +427,28 @@ export const parseQuestionDocument = (text) => {
     const lines = normalizeLines(text);
     const { questionLines, solutions } = parseSolutions(lines);
     const solutionStart = lines.findIndex(isAnswerSection);
-    const answers = solutionStart >= 0 ? parseWrittenAnswers(lines.slice(solutionStart + 1)) : new Map();
-    const freeResponseQuestions = parseFreeResponseQuestions(
+    let answers = solutionStart >= 0 ? parseWrittenAnswers(lines.slice(solutionStart + 1)) : new Map();
+    try {
+        const fullTextAnswers = parseAnswerKeyFromText(text);
+        for (const [number, solution] of fullTextAnswers) {
+            if (!answers.has(number) || !answers.get(number)?.answer?.trim()) {
+                answers.set(number, solution);
+            }
+        }
+    } catch {
+        // Section-specific answers are sufficient when full-document key detection fails.
+    }
+    const parsedFreeResponseQuestions = parseFreeResponseQuestions(
         solutionStart >= 0 ? lines.slice(0, solutionStart) : lines,
         answers,
     );
+    const fallbackFreeResponseQuestions = parseFallbackFreeResponseQuestions(
+        solutionStart >= 0 ? lines.slice(0, solutionStart) : lines,
+        answers,
+    );
+    const freeResponseQuestions = fallbackFreeResponseQuestions.length > parsedFreeResponseQuestions.length
+        ? fallbackFreeResponseQuestions
+        : parsedFreeResponseQuestions;
     const multipleChoiceQuestions = parseQuestions(questionLines, solutions);
     const questionsByNumber = new Map();
     [...multipleChoiceQuestions, ...freeResponseQuestions].forEach(question => {
@@ -389,12 +503,12 @@ export const parseQuestionDocument = (text) => {
 
 export const parseAnswerKeyFromText = (text) => {
     const lines = normalizeLines(text);
-    const solutions = parseSolutionLines(lines);
-    if (solutions.size > 0) return solutions;
-
     const solutionStart = lines.findIndex(isAnswerSection);
     const writtenAnswers = parseWrittenAnswers(solutionStart >= 0 ? lines.slice(solutionStart + 1) : lines);
     if (writtenAnswers.size > 0) return writtenAnswers;
+
+    const solutions = parseSolutionLines(lines);
+    if (solutions.size > 0) return solutions;
 
     throw new Error('No numbered answer-key entries were found. Use entries such as "1. A", "1. Answer: A", or "1. Subject — 17".');
 };
