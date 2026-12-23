@@ -1,4 +1,4 @@
-import { createId } from './id';
+import { createId } from './id.js';
 
 const questionStart = /^\s*(?:question\s*)?(\d{1,3})[.)]\s+(.+)$/i;
 const optionStart = /^\s*(?:\(([A-D])\)|([A-D])[.)\-—:])\s*(.*)$/i;
@@ -36,7 +36,11 @@ const normalizeLines = (text) => text
 
 const isPageNoise = (line) => pageHeader.test(line) || /^page\s+\d+$/i.test(line);
 
-const isAnswerSection = (line) => /^(?:(?:day\s+\d+\s*[-–—]\s*)?answers?\s*(?:&|and|with)\s*(?:quick methods|explanations?|rationales?)\b|answers?\s*(?:key|sheet|explanations?|rationales?)\b|solutions?\s+(?:and\s+answer\s+key|with\s+explanations?|and\s+rationales?)\b|(?:.*\b)?(?:master teacher|teacher(?:'s)?)\b.*\b(?:answer\s*(?:key|sheet)|solutions?)\b|.*\bscoring\s+(?:key|guide)\b)/i.test(line);
+const isAnswerSection = (line) => {
+    const normalized = line.trim();
+    if (!normalized) return false;
+    return /^(?:day\s+\d+\s*[-–—]\s*)?(?:answers?\b.*(?:explanation|rationale|quick\s*(?:method|methods)|key|sheet)|answer\s*(?:key|sheet)\b|solutions?\b(?:.*(?:answer|explanation|rationale|method))?|(?:master\s+teacher|teacher(?:'s)?).*?(?:answer\s*(?:key|sheet)|solutions?)|.*\bscoring\s+(?:key|guide)\b)/i.test(normalized);
+};
 
 const matchAnswerEntry = (line) => {
     const labeledAnswerMatch = line.match(
@@ -147,6 +151,17 @@ const parseWrittenAnswers = (lines) => {
         if (/^\s*progress check\b/i.test(line)) {
             saveCurrent();
             current = null;
+            continue;
+        }
+
+        const subjectAnswerMatch = line.match(/^\s*(\d{1,3})[.)]\s+.+?\s+[—–-]\s*(.+)$/);
+        if (subjectAnswerMatch) {
+            saveCurrent();
+            current = {
+                number: Number(subjectAnswerMatch[1]),
+                answer: subjectAnswerMatch[2].trim(),
+                explanation: '',
+            };
             continue;
         }
 
@@ -381,7 +396,5 @@ export const parseAnswerKeyFromText = (text) => {
     const writtenAnswers = parseWrittenAnswers(solutionStart >= 0 ? lines.slice(solutionStart + 1) : lines);
     if (writtenAnswers.size > 0) return writtenAnswers;
 
-    if (solutions.size === 0) {
-        throw new Error('No numbered answer-key entries were found. Use entries such as "1. A" or "1. Answer: A".');
-    }
+    throw new Error('No numbered answer-key entries were found. Use entries such as "1. A", "1. Answer: A", or "1. Subject — 17".');
 };

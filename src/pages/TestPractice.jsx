@@ -97,6 +97,7 @@ const TestPractice = () => {
     const [reviewAttempt, setReviewAttempt] = useState(null);
     const [finishConfirmOpen, setFinishConfirmOpen] = useState(false);
     const [finishing, setFinishing] = useState(false);
+    const [deletingSetId, setDeletingSetId] = useState(null);
     const finishInProgressRef = useRef(false);
     const setsRef = useRef([]);
 
@@ -229,7 +230,7 @@ const TestPractice = () => {
         setSecondsLeft(null);
         finishInProgressRef.current = false;
         setFinishing(false);
-    }, [answers, checkedAnswers, persistSets, quizSet, sets]);
+    }, [answers, checkedAnswers, currentStudent?.grade, persistSets, quizSet, sets]);
 
     useEffect(() => {
         if (mode !== 'quiz' || secondsLeft === null) return undefined;
@@ -430,11 +431,15 @@ const TestPractice = () => {
 
     const deleteSet = async (setId) => {
         if (!window.confirm('Delete this test and its saved scores?')) return;
+        setDeletingSetId(setId);
         try {
-            await persistSets(sets.filter(testSet => testSet.id !== setId));
+            const updatedSets = setsRef.current.filter(testSet => testSet.id !== setId);
+            await persistSets(updatedSets);
         } catch (deleteError) {
             console.error('Failed to delete practice test', deleteError);
             setError('Could not delete this practice test from the database. Please try again.');
+        } finally {
+            setDeletingSetId(null);
         }
     };
 
@@ -841,9 +846,24 @@ const TestPractice = () => {
                             const score = latestScores.get(testSet.id);
                             return (
                                 <article key={testSet.id} className="space-y-4 rounded-2xl border border-white/10 bg-surface/30 p-5">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div><h2 className="text-xl font-semibold">{testSet.title}</h2><p className="mt-1 text-sm text-gray-400">{formatDate(testSet.date)} · Untimed by default · {testSet.questions.length} questions</p></div>
-                                        <button aria-label={`Delete ${testSet.title}`} onClick={() => deleteSet(testSet.id)} className="text-gray-500 hover:text-red-300"><Trash2 size={18} /></button>
+                                    <div className="flex items-start justify-between gap-3 overflow-hidden">
+                                        <div className="min-w-0">
+                                            <h2 className="break-words text-xl font-semibold [overflow-wrap:anywhere]">{testSet.title}</h2>
+                                            <p className="mt-1 text-sm text-gray-400">{formatDate(testSet.date)} · Untimed by default · {testSet.questions.length} questions</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            aria-label={`Delete ${testSet.title}`}
+                                            onClick={(event) => {
+                                                event.preventDefault();
+                                                event.stopPropagation();
+                                                deleteSet(testSet.id);
+                                            }}
+                                            disabled={deletingSetId === testSet.id}
+                                            className="shrink-0 cursor-pointer rounded-lg p-2 text-gray-500 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
                                     </div>
                                     <p className="text-sm text-gray-400">{score ? score.total > 0
                                         ? `Latest score: ${score.score}/${score.total} (${Math.round(score.score / score.total * 100)}%)${score.total < (score.questionCount || testSet.questions.length) ? ` · ${((score.questionCount || testSet.questions.length) - score.total)} ungraded` : ''}`
