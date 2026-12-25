@@ -211,6 +211,7 @@ const TestPractice = () => {
             answers: { ...answers },
             checkedAnswers: { ...checkedAnswers },
             reviewed: false,
+            status: 'completed',
         };
         const updatedSets = sets.map(testSet => testSet.id === quizSet.id
             ? { ...testSet, attempts: [...(testSet.attempts || []), attempt], progress: null }
@@ -480,13 +481,13 @@ const TestPractice = () => {
             ? {
                 ...testSet,
                 attempts: (testSet.attempts || []).map(attempt => attempt.id === reviewAttempt.id
-                    ? { ...attempt, reviewed: true, reviewedAt }
+                    ? { ...attempt, reviewed: true, reviewedAt, status: 'completed' }
                     : attempt),
             }
             : testSet);
         try {
             await persistSets(updatedSets);
-            setReviewAttempt(previous => ({ ...previous, reviewed: true, reviewedAt }));
+            setReviewAttempt(previous => ({ ...previous, reviewed: true, reviewedAt, status: 'completed' }));
         } catch (saveError) {
             console.error('Failed to save parent/teacher review', saveError);
             setError('Could not save the review status. Please try again.');
@@ -724,7 +725,7 @@ const TestPractice = () => {
                         disabled={reviewAttempt.reviewed}
                         className="rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 font-semibold text-green-200 disabled:opacity-60"
                     >
-                        {reviewAttempt.reviewed ? 'Reviewed' : 'Mark as reviewed'}
+                        {reviewAttempt.reviewed ? 'Review completed · Test completed' : 'Mark review complete'}
                     </button>
                 </header>
                 {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
@@ -776,7 +777,7 @@ const TestPractice = () => {
         return (
             <section className="mx-auto max-w-2xl space-y-6 rounded-3xl border border-white/10 bg-surface/40 p-8 text-center">
                 <CheckCircle size={44} className="mx-auto text-green-300" />
-                <h1 className="text-3xl font-bold">Test complete</h1>
+                <h1 className="text-3xl font-bold">Test completed</h1>
                 <p className="text-gray-400">{quizSet.title} · {formatDate(quizSet.date)}</p>
                 <p className="text-5xl font-bold text-primary">{result.total > 0 ? `${result.score}/${result.total}` : '—'}</p>
                 <p className="text-lg text-gray-300">
@@ -870,19 +871,23 @@ const TestPractice = () => {
                                         : 'Latest attempt had no answer key to score against'
                                         : 'No score recorded yet'}</p>
                                     <div className="flex gap-2">
-                                        <button onClick={() => {
-                                            setTimingEnabled(false);
-                                            setTimingMinutes(30);
-                                            setTimingTest(testSet);
-                                        }} className="flex-1 rounded-xl bg-primary px-4 py-2.5 font-semibold hover:bg-primary/80">{testSet.progress ? 'Resume Test' : 'Start Test'}</button>
+                                        {testSet.attempts?.length > 0
+                                            ? <button type="button" disabled className="flex-1 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-2.5 font-semibold text-green-300 disabled:cursor-default disabled:opacity-100">Completed</button>
+                                            : <button onClick={() => {
+                                                setTimingEnabled(false);
+                                                setTimingMinutes(30);
+                                                setTimingTest(testSet);
+                                            }} className="flex-1 rounded-xl bg-primary px-4 py-2.5 font-semibold hover:bg-primary/80">{testSet.progress ? 'Resume Test' : 'Start Test'}</button>}
                                         {!isGuest && <button onClick={() => editSet(testSet)} className="rounded-xl border border-white/10 px-4 py-2.5 text-gray-300 hover:bg-white/5">Review / Edit</button>}
                                     </div>
                                     {testSet.attempts?.length > 0 && (
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <p className="text-xs text-gray-500">
-                                                {testSet.attempts.length} attempt{testSet.attempts.length === 1 ? '' : 's'} saved
-                                                {testSet.attempts.at(-1)?.reviewed ? ' · Parent/teacher reviewed' : ' · Awaiting parent/teacher review'}
-                                            </p>
+                                            <div className="space-y-1">
+                                                <p className="text-xs text-gray-500">
+                                                    {testSet.attempts.length} attempt{testSet.attempts.length === 1 ? '' : 's'} saved
+                                                    {testSet.attempts.at(-1)?.reviewed ? ' · Parent/teacher review completed' : ' · Awaiting parent/teacher review'}
+                                                </p>
+                                            </div>
                                             <button onClick={() => openAttemptReview(testSet, testSet.attempts.at(-1))} className="text-sm font-semibold text-primary hover:text-accent">Review answers</button>
                                         </div>
                                     )}

@@ -99,4 +99,27 @@ Teacher Answer Key & Step-by-Step Solutions — Form C
         expect(parsed.questions).toHaveLength(1);
         expect(parsed.questions[0].correctAnswer).toBeTruthy();
     });
+
+    it('does not treat directions mentioning an answer key as the answer section', () => {
+        const text = `PRACTICE
+Directions: Try every question before checking the answer key.
+1. Number sense
+Find the smallest number.
+Answer: ______
+2. Geometry
+Find the perimeter.
+Answer: ______
+DAY 5 – ANSWERS & STEP-BY-STEP EXPLANATIONS
+1. Number sense — 22
+Explanation: 22 works.
+2. Geometry — 32 cm
+Explanation: The perimeter is 32 cm.
+`;
+
+        const parsed = parseQuestionDocument(text);
+        expect(parsed.questions).toHaveLength(2);
+        expect(parsed.questions[0].prompt).toContain('Find the smallest number.');
+        expect(parsed.questions[0].correctAnswer).toBe('22');
+        expect(parsed.questions[1].correctAnswer).toBe('32 cm');
+    });
 });

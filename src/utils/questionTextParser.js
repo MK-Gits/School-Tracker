@@ -34,7 +34,11 @@ const isPageNoise = (line) => pageHeader.test(line) || /^page\s+\d+$/i.test(line
 const isAnswerSection = (line) => {
     const normalized = line.trim();
     if (!normalized) return false;
-    return /(?:master\s+teacher|teacher(?:'s)?\s+answer|teacher.*answer\s*(?:key|sheet)|answer\s*(?:key|sheet)\b|answers?\s*[&+]\s*step[- ]by[- ]step\s+explanations?|answers?\s*[&+]\s*quick\s*(?:method|methods)|solutions?\b.*(?:answer|explanation|rationale|method)|\bscoring\s+(?:key|guide)\b)/i.test(normalized);
+    if (/^(?:directions?|instructions?|answer\s*:)/i.test(normalized)) return false;
+    if (/^\s*(?:question\s*)?\d{1,3}[.)]/i.test(normalized)) return false;
+    const headingLike = /^(?:day\s+\d+\s*[-–—]\s*)?(?:[a-z][a-z0-9 &/'-]*\s*[-–—]\s*)?(?:answer\s*(?:key|sheet)|answers?\b|solutions?\b|answer[s]?\s*&\s*(?:explanation|rationale|method)|master\s+teacher|teacher(?:'s)?\b)/i.test(normalized);
+    if (!headingLike) return false;
+    return /\b(?:answer\s*(?:key|sheet)|answers?\b|solutions?\b|rationale|explanation|quick\s*(?:method|methods)|master\s+teacher|teacher(?:'s)?\b)/i.test(normalized);
 };
 
 const matchAnswerEntry = (line) => {
@@ -173,11 +177,6 @@ const parseWrittenAnswers = (lines) => {
             };
             continue;
         }
-        if (current && !current.answer) {
-            current.answer = line.trim();
-            continue;
-        }
-
         const genericEntryMatch = line.match(/^\s*(\d{1,3})[.)]\s*(.+)$/);
         const subjectAnswerMatch = line.match(/^\s*(\d{1,3})[.)]\s+.+?\s+[—–-]\s*(.+)$/);
         if (subjectAnswerMatch) {
@@ -198,6 +197,11 @@ const parseWrittenAnswers = (lines) => {
                 answer: answerMatch[2].trim(),
                 explanation: '',
             };
+            continue;
+        }
+
+        if (current && !current.answer) {
+            current.answer = line.trim();
             continue;
         }
 
