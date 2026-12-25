@@ -8,6 +8,15 @@ const splitInlineChoices = (line) => {
     const markers = [...line.matchAll(/(?:\(([A-E])\)|\b([A-E])[.)])(?=\s)/gi)];
     if (markers.length < 2) return [line];
 
+    // A-D/E letters inside a choice (for example "Both (A) and (B)") must not
+    // turn the choice into inline choices.
+    if (!/^\s*\(?[A-E][.)]?\)?\s/.test(line)) return [line];
+
+    const letters = markers.map(marker => (marker[1] || marker[2]).toUpperCase().charCodeAt(0) - 65);
+    if (letters[0] > 2 || letters.some((letter, index) => index > 0 && letter <= letters[index - 1])) {
+        return [line];
+    }
+
     const parts = [];
     let start = 0;
     for (const marker of markers) {
