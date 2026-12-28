@@ -272,6 +272,7 @@ const TestPractice = () => {
             timeAllowed: testSet.timeAllowed,
             date: testSet.date,
             questions: testSet.questions.map(question => ({ ...question, options: [...question.options] })),
+            pdfPages: testSet.pdfPages || [],
             attempts: testSet.attempts || [],
         });
         setMode('editor');
@@ -288,7 +289,7 @@ const TestPractice = () => {
         setError('');
         setImporting(true);
         try {
-            const { questions, diagnostics } = await extractQuestionsFromPdf(file);
+            const { questions, diagnostics, sourcePages } = await extractQuestionsFromPdf(file);
             setEditingId(null);
             setImportDiagnostics(diagnostics);
             setImportWarningsConfirmed(false);
@@ -297,6 +298,7 @@ const TestPractice = () => {
                 timeAllowed: null,
                 date: today(),
                 questions,
+                pdfPages: sourcePages,
             });
             setMode('editor');
         } catch (importError) {
@@ -644,6 +646,16 @@ const TestPractice = () => {
                         return (
                             <article key={question.id} className="space-y-4 rounded-2xl border border-white/10 bg-surface/30 p-5">
                                 <h2 className="font-semibold">{questionNumber}. {question.prompt}</h2>
+                                {quizSet.pdfPages?.some(page => page.pageNumber === question.pdfPageNumber) && (
+                                    <details open={question.pdfVisualNeeded ? true : undefined} className="rounded-xl border border-white/10 bg-black/20 p-3">
+                                        <summary className="cursor-pointer text-sm font-semibold text-primary">View source PDF page {question.pdfPageNumber}</summary>
+                                        <img
+                                            src={quizSet.pdfPages.find(page => page.pageNumber === question.pdfPageNumber)?.dataUrl}
+                                            alt={`Source page ${question.pdfPageNumber} for question ${questionNumber}`}
+                                            className="mt-3 max-h-[75vh] w-full rounded-lg border border-white/10 object-contain"
+                                        />
+                                    </details>
+                                )}
                                 {freeResponse
                                     ? <div className="space-y-3">
                                         <input
