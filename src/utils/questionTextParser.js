@@ -1,8 +1,13 @@
 import { createId } from './id.js';
 
-const questionStart = /^\s*(?:question\s*)?(\d{1,3})[.)]\s+(.+)$/i;
+const questionStart = /^\s*(?:q(?:uestion)?\s*)?(\d{1,3})(?:[.):]|\s+[–—-]\s+)\s*(.+)$/i;
 const optionStart = /^\s*(?:\(([A-E])\)|([A-E])[.)\-—:])\s*(.*)$/i;
 const pageHeader = /Algebra 1 Comprehensive Practice Exam & Study Guide/i;
+
+const cleanQuestionPrompt = (text) => String(text)
+    .replace(/\s*(?:answer|ans\.?)\s*:.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 const splitInlineChoices = (line) => {
     const markers = [...line.matchAll(/(?:\(([A-E])\)|\b([A-E])[.)])(?=\s)/gi)];
@@ -44,7 +49,8 @@ const isAnswerSection = (line) => {
     const normalized = line.trim();
     if (!normalized) return false;
     if (/^(?:directions?|instructions?|answer\s*:)/i.test(normalized)) return false;
-    if (/^\s*(?:question\s*)?\d{1,3}[.)]/i.test(normalized)) return false;
+    if (/^\s*(?:q(?:uestion)?\s*)?\d{1,3}[.)]/i.test(normalized)) return false;
+    if (/teacher\s*(?:&|and)\s*parent\s+answer\s+key|answer\s+key\s*(?:&|and)/i.test(normalized)) return true;
     const headingLike = /^(?:day\s+\d+\s*[-–—]\s*)?(?:[a-z][a-z0-9 &/'-]*\s*[-–—]\s*)?(?:answer\s*(?:key|sheet)|answers?\b|solutions?\b|answer[s]?\s*&\s*(?:explanation|rationale|method)|master\s+teacher|teacher(?:'s)?\b)/i.test(normalized);
     if (!headingLike) return false;
     return /\b(?:answer\s*(?:key|sheet)|answers?\b|solutions?\b|rationale|explanation|quick\s*(?:method|methods)|master\s+teacher|teacher(?:'s)?\b)/i.test(normalized);
@@ -198,7 +204,7 @@ const parseWrittenAnswers = (lines) => {
             continue;
         }
 
-        const answerMatch = line.match(/^\s*(\d{1,3})[.)]\s*answer\s*:\s*(.+)$/i);
+        const answerMatch = line.match(/^\s*(?:q(?:uestion)?\s*)?(\d{1,3})(?:[.):]|\s+)\s*answer\s*:\s*(.+)$/i);
         if (answerMatch) {
             saveCurrent();
             current = {
@@ -211,6 +217,12 @@ const parseWrittenAnswers = (lines) => {
 
         if (current && !current.answer) {
             current.answer = line.trim();
+            continue;
+        }
+
+        const stepExplanationMatch = line.match(/^\s*step-by-step\s+explanation\s*:\s*(.*)$/i);
+        if (stepExplanationMatch && current) {
+            current.explanation = `${current.explanation} ${stepExplanationMatch[1]}`.trim();
             continue;
         }
 
@@ -261,12 +273,12 @@ const parseFallbackFreeResponseQuestions = (lines, answers) => {
     const saveCurrent = () => {
         if (!current) return;
         if (current.lines.some(line => optionStart.test(line))) return;
-        const prompt = current.lines
+        const prompt = cleanQuestionPrompt(current.lines
             .filter(line => !/^\s*answer\s*&?\s*explanation\s*:/i.test(line))
             .filter(line => !/^\s*answer\s*:\s*$/i.test(line))
             .join(' ')
             .replace(/\s+/g, ' ')
-            .trim();
+            .trim());
         if (!prompt) return;
         const solution = answers.get(current.number);
         questions.push({
@@ -305,7 +317,7 @@ const parseFreeResponseQuestions = (lines, answers) => {
             (promptLines[0].match(/\S+/g) || []).length <= 4) {
             promptLines.shift();
         }
-        const prompt = promptLines.join(' ').trim();
+        const prompt = cleanQuestionPrompt(promptLines.join(' '));
         if (!prompt) return;
 
         const solution = answers.get(current.number);

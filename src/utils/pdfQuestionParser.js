@@ -27,7 +27,7 @@ export const extractTextFromPdf = async (file) => {
 
 const renderPageImage = async (page, pageNumber) => {
     if (typeof document === 'undefined') return null;
-    const viewport = page.getViewport({ scale: 1.15 });
+    const viewport = page.getViewport({ scale: 1 });
     const canvas = globalThis.document.createElement('canvas');
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);
@@ -36,12 +36,12 @@ const renderPageImage = async (page, pageNumber) => {
     await page.render({ canvasContext: context, viewport }).promise;
     return {
         pageNumber,
-        dataUrl: canvas.toDataURL('image/jpeg', 0.78),
+        dataUrl: canvas.toDataURL('image/jpeg', 0.68),
     };
 };
 
 const findQuestionPage = (questionNumber, pages) => {
-    const questionPattern = new RegExp(`^\\s*(?:question\\s*)?${questionNumber}[.)]\\s+`, 'im');
+    const questionPattern = new RegExp(`^\\s*(?:q(?:uestion)?\\s*)?${questionNumber}(?:[.):]|\\s+[–—-]\\s+)\\s*`, 'im');
     const likelyPracticePages = pages.filter(({ text }) =>
         !/answer\s*(?:key|sheet)|step-by-step explanations|solutions/i.test(text)
     );

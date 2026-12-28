@@ -23,6 +23,36 @@ const addPageVisitToQueue = (studentId, visit) => {
   window.dispatchEvent(new Event('sync_queue_updated'));
 };
 
+const sanitizeJsonValue = (value) => {
+  if (typeof value === 'string') {
+    let sanitized = '';
+    for (let index = 0; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const low = value.charCodeAt(index + 1);
+        if (low >= 0xdc00 && low <= 0xdfff) {
+          sanitized += String.fromCodePoint(((code - 0xd800) * 0x400) + (low - 0xdc00) + 0x10000);
+          index += 1;
+        } else {
+          sanitized += '\uFFFD';
+        }
+      } else if (code >= 0xdc00 && code <= 0xdfff) {
+        sanitized += '\uFFFD';
+      } else if ((code >= 0 && code <= 0x1f) && code !== 0x09 && code !== 0x0a && code !== 0x0d) {
+        continue;
+      } else {
+        sanitized += value[index];
+      }
+    }
+    return sanitized;
+  }
+  if (Array.isArray(value)) return value.map(sanitizeJsonValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitizeJsonValue(item)]));
+  }
+  return value;
+};
+
 export const api = {
   // --- SYNC MANAGEMENT ---
   getSyncQueue() {
@@ -243,17 +273,22 @@ export const api = {
   },
   async saveTestPracticeSets(studentId, testSets, isSyncing = false) {
     try {
+      const sanitizedTestSets = sanitizeJsonValue(testSets);
       const res = await fetch(`${API_URL}/test-practice/${studentId}/replace`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(testSets)
+        body: JSON.stringify(sanitizedTestSets)
       });
-      if (!res.ok) throw new Error(`Failed to save practice tests (${res.status}): ${await res.text()}`);
+      if (!res.ok) {
+        const responseText = await res.text();
+        throw new Error(`Failed to save practice tests (${res.status}): ${responseText}`);
+      }
       return res.json();
     } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Failed to save practice tests')) throw err;
       if (isSyncing) throw err;
       if (!(err instanceof TypeError)) throw err;
-      addToQueue('test-practice', studentId, testSets);
+      addToQueue('test-practice', studentId, sanitizeJsonValue(testSets));
       return { offline: true };
     }
   },

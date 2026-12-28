@@ -424,7 +424,9 @@ const TestPractice = () => {
                 : [savedSet, ...sets]);
         } catch (saveError) {
             console.error('Failed to save practice test', saveError);
-            setError('Could not save this practice test to the database. Please check the connection and try again.');
+            setError(saveError?.message
+                ? `Could not save this practice test: ${saveError.message}`
+                : 'Could not save this practice test to the database. Please check the connection and try again.');
             return;
         }
         setMode('library');
