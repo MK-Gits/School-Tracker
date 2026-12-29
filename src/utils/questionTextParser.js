@@ -36,18 +36,32 @@ const normalizeLines = (text) => text
     .replace(/\r/g, '\n')
     .split('\n')
     .flatMap(splitInlineChoices)
-    .map(line => line.replace(/\s+/g, ' ').trim())
+    .map(line => line
+        .replace(/\s+DIGITAL\s+SAT\s+DIAGNOSTIC\s+PRACTICE\s+EXAM(?:\s+WEST\s+FORSYTH\s+HIGH\s+SCHOOL(?:\s*[—–-]\s*9TH\s+GRADE\s+PREP)?)?.*$/i, '')
+        .replace(/\s+WEST\s+FORSYTH\s+HIGH\s+SCHOOL(?:\s*[—–-]\s*9TH\s+GRADE\s+PREP)?.*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim())
     .filter(Boolean)
     .filter((line, index, lines) => !(
         /^\d+$/.test(line) &&
         (pageHeader.test(lines[index - 1] || '') || pageHeader.test(lines[index + 1] || ''))
     ));
 
-const isPageNoise = (line) => pageHeader.test(line) || /^page\s+\d+$/i.test(line);
+const isPageNoise = (line) =>
+    pageHeader.test(line)
+    || /^page\s+\d+$/i.test(line)
+    || /^DIGITAL\s+SAT\s+DIAGNOSTIC\s+PRACTICE\s+EXAM\b/i.test(line)
+    || /^WEST\s+FORSYTH\s+HIGH\s+SCHOOL\b/i.test(line);
+const isSectionBoundary = (line) => /^\s*section\s+(?:\d+|[IVX]+)\b/i.test(line);
 
 const isAnswerSection = (line) => {
     const normalized = line.trim();
     if (!normalized) return false;
+    if (/answer\s+each\s+question/i.test(normalized)) return false;
+    if (/master\s+answer\s+key/i.test(normalized) &&
+        !/complete\s+\d+-?question/i.test(normalized)) {
+        return true;
+    }
     if (/^(?:directions?|instructions?|answer\s*:)/i.test(normalized)) return false;
     if (/^\s*(?:q(?:uestion)?\s*)?\d{1,3}[.)]/i.test(normalized)) return false;
     if (/teacher\s*(?:&|and)\s*parent\s+answer\s+key|answer\s+key\s*(?:&|and)/i.test(normalized)) return true;
@@ -151,17 +165,41 @@ const parseSolutionLines = (lines) => {
 const parseSolutions = (lines) => {
     const solutionStart = lines.findIndex(isAnswerSection);
     if (solutionStart >= 0) {
+        const answerLines = lines.slice(solutionStart + 1);
+        const writtenAnswers = parseWrittenAnswers(answerLines);
+        const solutions = parseSolutionLines(answerLines);
+        for (const [number, solution] of writtenAnswers) {
+            const letterMatch = String(solution.answer || '').match(/^([A-E])(?:[\s(]|$)/i);
+            if (!letterMatch) continue;
+            solutions.set(number, {
+                number,
+                correctOption: letterMatch[1].toUpperCase().charCodeAt(0) - 65,
+                explanation: solution.explanation || '',
+            });
+        }
         return {
             questionLines: lines.slice(0, solutionStart),
-            solutions: parseSolutionLines(lines.slice(solutionStart + 1)),
+            solutions,
         };
     }
 
     const answerEntryStart = lines.findIndex(line => matchAnswerEntry(line));
     if (answerEntryStart >= 0) {
+        const answerLines = lines.slice(answerEntryStart);
+        const writtenAnswers = parseWrittenAnswers(answerLines);
+        const solutions = parseSolutionLines(answerLines);
+        for (const [number, solution] of writtenAnswers) {
+            const letterMatch = String(solution.answer || '').match(/^([A-E])(?:[\s(]|$)/i);
+            if (!letterMatch) continue;
+            solutions.set(number, {
+                number,
+                correctOption: letterMatch[1].toUpperCase().charCodeAt(0) - 65,
+                explanation: solution.explanation || '',
+            });
+        }
         return {
             questionLines: lines.slice(0, answerEntryStart),
-            solutions: parseSolutionLines(lines.slice(answerEntryStart)),
+            solutions,
         };
     }
 
@@ -182,7 +220,7 @@ const parseWrittenAnswers = (lines) => {
             continue;
         }
 
-        const standaloneNumber = line.match(/^\s*(\d{1,3})[.)]\s*$/);
+        const standaloneNumber = line.match(/^\s*(\d{1,3})[.)]?\s*$/);
         if (standaloneNumber) {
             saveCurrent();
             current = {
@@ -298,6 +336,9 @@ const parseFallbackFreeResponseQuestions = (lines, answers) => {
         if (questionMatch) {
             saveCurrent();
             current = { number: Number(questionMatch[1]), lines: [questionMatch[2]] };
+        } else if (isSectionBoundary(line)) {
+            saveCurrent();
+            current = null;
         } else if (current && !isPageNoise(line) && !/^Part\s+[IVX]+:/i.test(line)) {
             current.lines.push(line);
         }
@@ -344,6 +385,11 @@ const parseFreeResponseQuestions = (lines, answers) => {
             continue;
         }
 
+        if (isSectionBoundary(line)) {
+            saveCurrent();
+            current = null;
+            continue;
+        }
         if (!current || isPageNoise(line) || /^Part\s+[IVX]+:/i.test(line)) continue;
         if (/^\s*answer\s*:\s*_+\s*$/i.test(line)) continue;
         current.lines.push(line);
@@ -368,6 +414,11 @@ const parseQuestions = (lines, solutions) => {
     };
 
     for (const line of lines) {
+        if (isSectionBoundary(line)) {
+            saveCurrent();
+            current = null;
+            continue;
+        }
         if (isPageNoise(line) || /^Part\s+[IVX]+:/i.test(line)) continue;
         const questionMatch = line.match(questionStart);
         if (questionMatch) {
@@ -442,9 +493,11 @@ const detectExpectedQuestionCount = (lines) => {
     const text = lines.join(' ');
     const rangeCounts = [...text.matchAll(/\bquestions?\s+1\s*[-–—]\s*(\d{1,3})\b/gi)]
         .map(match => Number(match[1]));
-    const listedCounts = [...text.matchAll(/\b(\d{1,3})\s+(?:original\s+)?(?:[\w-]+\s+){0,3}questions?\b/gi)]
+    const moduleCounts = [...text.matchAll(/\b(\d{1,3})[-\s]+questions?\s+(?:module|practice|exam|test|items?)\b/gi)]
         .map(match => Number(match[1]));
-    const counts = [...rangeCounts, ...listedCounts];
+    const listedCounts = [...text.matchAll(/\b(\d{1,3})\s+(?:original\s+)?(?:[\w-]+\s+){0,3}questions\b/gi)]
+        .map(match => Number(match[1]));
+    const counts = [...rangeCounts, ...moduleCounts, ...listedCounts];
     return counts.length ? Math.max(...counts) : null;
 };
 
