@@ -73,7 +73,10 @@ export const initDb = async () => {
         title VARCHAR(255) NOT NULL,
         content TEXT,
         formulas TEXT,
-        category VARCHAR(100)
+        category VARCHAR(100),
+        pinned BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
 
       CREATE TABLE IF NOT EXISTS diagrams (
@@ -173,7 +176,12 @@ export const initDb = async () => {
       );
     `);
 
-    await client.query(`ALTER TABLE study_notes ADD COLUMN IF NOT EXISTS formulas TEXT;`);
+    await client.query(`
+      ALTER TABLE study_notes ADD COLUMN IF NOT EXISTS formulas TEXT;
+      ALTER TABLE study_notes ADD COLUMN IF NOT EXISTS pinned BOOLEAN DEFAULT FALSE;
+      ALTER TABLE study_notes ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+      ALTER TABLE study_notes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+    `);
 
     await client.query('COMMIT');
     console.log('Database tables initialized successfully!');

@@ -264,7 +264,16 @@ app.post('/api/activities/:studentId/replace', async (req, res) => {
 app.get('/api/notes/:studentId', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM study_notes WHERE student_id = $1', [req.params.studentId]);
-    res.json(result.rows);
+    res.json(result.rows.map(note => ({
+      id: note.id,
+      title: note.title,
+      content: note.content,
+      formulas: note.formulas || '',
+      category: note.category,
+      pinned: note.pinned || false,
+      createdAt: note.created_at,
+      updatedAt: note.updated_at,
+    })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -283,8 +292,20 @@ app.post('/api/notes/:studentId/replace', async (req, res) => {
       for (let i = 0; i < notes.length; i++) {
         const note = notes[i];
         await client.query(
-          'INSERT INTO study_notes (id, student_id, title, content, formulas, category) VALUES ($1, $2, $3, $4, $5, $6)',
-          [note.id, studentId, note.title, note.content, note.formulas || '', note.category]
+          `INSERT INTO study_notes
+            (id, student_id, title, content, formulas, category, pinned, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            note.id,
+            studentId,
+            note.title,
+            note.content,
+            note.formulas || '',
+            note.category,
+            note.pinned || false,
+            note.createdAt ? new Date(note.createdAt) : new Date(),
+            note.updatedAt ? new Date(note.updatedAt) : new Date(),
+          ]
         );
       }
     }
@@ -726,8 +747,21 @@ app.post('/api/migrate', async (req, res) => {
         for (let i = 0; i < stNotes.length; i++) {
           const note = stNotes[i];
           await client.query(
-            'INSERT INTO study_notes (id, student_id, title, content, category) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
-            [note.id, p.id, note.title, note.content, note.category]
+            `INSERT INTO study_notes
+              (id, student_id, title, content, formulas, category, pinned, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             ON CONFLICT (id) DO NOTHING`,
+            [
+              note.id,
+              p.id,
+              note.title,
+              note.content,
+              note.formulas || '',
+              note.category,
+              note.pinned || false,
+              note.createdAt ? new Date(note.createdAt) : new Date(),
+              note.updatedAt ? new Date(note.updatedAt) : new Date(),
+            ]
           );
         }
       }

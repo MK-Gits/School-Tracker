@@ -13,7 +13,7 @@ const Layout = ({ children }) => {
     const [editingId, setEditingId] = React.useState(null);
     const [newName, setNewName] = React.useState('');
     const [newGrade, setNewGrade] = React.useState('');
-    const { students, currentStudent, switchStudent, addStudent, updateStudent, deleteStudent, isOffline, hasPendingSync } = useStudent();
+    const { students, currentStudent, switchStudent, addStudent, updateStudent, deleteStudent, isOffline, isSyncing } = useStudent();
     const location = useLocation();
     const { user, logout } = useAuth();
     const activeVisitRef = React.useRef(null);
@@ -119,12 +119,12 @@ const Layout = ({ children }) => {
                 {/* Connectivity Status */}
                 <div className="px-4 mb-2">
                     <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${
-                        isOffline ? 'bg-red-500/10 text-red-400' : 
-                        hasPendingSync ? 'bg-orange-500/10 text-orange-400' : 'bg-green-500/10 text-green-400'
+                        isOffline ? 'bg-red-500/10 text-red-400' :
+                        isSyncing ? 'bg-orange-500/10 text-orange-400' : 'bg-green-500/10 text-green-400'
                     }`}>
-                        {isOffline ? <CloudOff size={14} /> : hasPendingSync ? <RefreshCw size={14} className="animate-spin" /> : <Database size={14} />}
+                        {isOffline ? <CloudOff size={14} /> : isSyncing ? <RefreshCw size={14} className="animate-spin" /> : <Database size={14} />}
                         <span>
-                            {isOffline ? 'Offline Mode' : hasPendingSync ? 'Syncing to DB...' : 'DB Connected'}
+                            {isOffline ? 'Offline Mode' : isSyncing ? 'Syncing to DB...' : 'DB Connected'}
                         </span>
                     </div>
                 </div>

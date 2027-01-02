@@ -17,6 +17,7 @@ export const StudentProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
     const [hasPendingSync, setHasPendingSync] = useState(() => api.getSyncQueue().length > 0);
+    const [isSyncing, setIsSyncing] = useState(false);
 
     const [currentStudentId, setCurrentStudentId] = useState(() => {
         return localStorage.getItem('active_student_id') || 'default';
@@ -25,7 +26,13 @@ export const StudentProvider = ({ children }) => {
     useEffect(() => {
         const handleOnline = () => {
             setIsOffline(false);
-            api.flushSyncQueue().then(() => setHasPendingSync(false));
+            setHasPendingSync(api.getSyncQueue().length > 0);
+            setIsSyncing(api.getSyncQueue().length > 0);
+            api.flushSyncQueue()
+                .finally(() => {
+                    setIsSyncing(false);
+                    setHasPendingSync(api.getSyncQueue().length > 0);
+                });
         };
         const handleOffline = () => setIsOffline(true);
         const handleQueueUpdate = () => setHasPendingSync(api.getSyncQueue().length > 0);
@@ -36,7 +43,12 @@ export const StudentProvider = ({ children }) => {
 
         // Initial check and sync
         if (navigator.onLine) {
-            api.flushSyncQueue().then(() => setHasPendingSync(api.getSyncQueue().length > 0));
+            if (api.getSyncQueue().length > 0) setIsSyncing(true);
+            api.flushSyncQueue()
+                .finally(() => {
+                    setIsSyncing(false);
+                    setHasPendingSync(api.getSyncQueue().length > 0);
+                });
         }
 
         return () => {
@@ -132,7 +144,8 @@ export const StudentProvider = ({ children }) => {
             updateStudent,
             deleteStudent,
             isOffline,
-            hasPendingSync
+            hasPendingSync,
+            isSyncing
         }}>
             {children}
         </StudentContext.Provider>

@@ -1,9 +1,27 @@
 const API_URL = import.meta.env.VITE_API_URL
     || `${window.location.protocol}//${window.location.hostname}:3000/api`;
 const SYNC_QUEUE_KEY = 'api_sync_queue';
+let flushPromise = null;
+
+const throwIfResponseNotOk = async (response, action) => {
+  if (!response.ok) {
+    const responseText = await response.text();
+    throw new Error(`${action} failed (${response.status}): ${responseText}`);
+  }
+};
+
+const readSyncQueue = () => {
+  try {
+    const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+    return Array.isArray(queue) ? queue : [];
+  } catch {
+    localStorage.removeItem(SYNC_QUEUE_KEY);
+    return [];
+  }
+};
 
 const addToQueue = (type, studentId, data) => {
-  const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+  const queue = readSyncQueue();
   // Latest version of a specific data type for a student wins
   const filtered = queue.filter(item => !(item.type === type && item.studentId === studentId));
   filtered.push({ type, studentId, data, timestamp: Date.now() });
@@ -12,7 +30,7 @@ const addToQueue = (type, studentId, data) => {
 };
 
 const addPageVisitToQueue = (studentId, visit) => {
-  const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+  const queue = readSyncQueue();
   const filtered = queue.filter(item => !(
     item.type === 'analytics-page-visit' &&
     item.studentId === studentId &&
@@ -56,41 +74,54 @@ const sanitizeJsonValue = (value) => {
 export const api = {
   // --- SYNC MANAGEMENT ---
   getSyncQueue() {
-    return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+    return readSyncQueue();
   },
 
   async flushSyncQueue() {
-    const queue = this.getSyncQueue();
-    if (queue.length === 0) return;
+    if (flushPromise) return flushPromise;
 
-    console.log(`Attempting to sync ${queue.length} items...`);
-    const remaining = [];
-    let syncedPageVisit = false;
-
-    for (const item of queue) {
-      try {
-        let success = false;
-        switch (item.type) {
-          case 'syllabus': await this.saveSyllabus(item.studentId, item.data, true); success = true; break;
-          case 'activities': await this.saveActivities(item.studentId, item.data, true); success = true; break;
-          case 'notes': await this.saveNotes(item.studentId, item.data, true); success = true; break;
-          case 'diagrams': await this.saveDiagrams(item.studentId, item.data, true); success = true; break;
-          case 'daily': await this.saveDailyTasks(item.studentId, item.data, true); success = true; break;
-          case 'grades': await this.saveGrades(item.studentId, item.data, true); success = true; break;
-          case 'test-practice': await this.saveTestPracticeSets(item.studentId, item.data, true); success = true; break;
-          case 'clubs': await this.saveClubs(item.studentId, item.data, true); success = true; break;
-          case 'analytics-page-visit': await this.recordPageVisit(item.studentId, item.data, true); success = true; syncedPageVisit = true; break;
-        }
-        if (!success) remaining.push(item);
-      } catch (err) {
-        console.error(`Failed to sync ${item.type} for ${item.studentId}`, err);
-        remaining.push(item);
+    flushPromise = (async () => {
+      const queue = this.getSyncQueue();
+      if (queue.length === 0) {
+        window.dispatchEvent(new Event('sync_queue_updated'));
+        return;
       }
-    }
 
-    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remaining));
-    window.dispatchEvent(new Event('sync_queue_updated'));
-    if (syncedPageVisit) window.dispatchEvent(new Event('page_usage_updated'));
+      console.log(`Attempting to sync ${queue.length} items...`);
+      const remaining = [];
+      let syncedPageVisit = false;
+
+      for (const item of queue) {
+        try {
+          let success = false;
+          switch (item.type) {
+            case 'syllabus': await this.saveSyllabus(item.studentId, item.data, true); success = true; break;
+            case 'activities': await this.saveActivities(item.studentId, item.data, true); success = true; break;
+            case 'notes': await this.saveNotes(item.studentId, item.data, true); success = true; break;
+            case 'diagrams': await this.saveDiagrams(item.studentId, item.data, true); success = true; break;
+            case 'daily': await this.saveDailyTasks(item.studentId, item.data, true); success = true; break;
+            case 'grades': await this.saveGrades(item.studentId, item.data, true); success = true; break;
+            case 'test-practice': await this.saveTestPracticeSets(item.studentId, item.data, true); success = true; break;
+            case 'clubs': await this.saveClubs(item.studentId, item.data, true); success = true; break;
+            case 'analytics-page-visit': await this.recordPageVisit(item.studentId, item.data, true); success = true; syncedPageVisit = true; break;
+          }
+          if (!success) remaining.push(item);
+        } catch (err) {
+          console.error(`Failed to sync ${item.type} for ${item.studentId}`, err);
+          remaining.push(item);
+        }
+      }
+
+      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remaining));
+      window.dispatchEvent(new Event('sync_queue_updated'));
+      if (syncedPageVisit) window.dispatchEvent(new Event('page_usage_updated'));
+    })();
+
+    try {
+      await flushPromise;
+    } finally {
+      flushPromise = null;
+    }
   },
 
   // --- STUDENTS ---
@@ -130,6 +161,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(syllabusData)
       });
+      await throwIfResponseNotOk(res, 'Save syllabus');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
@@ -151,6 +183,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(activities)
       });
+      await throwIfResponseNotOk(res, 'Save activities');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
@@ -172,6 +205,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(notes)
       });
+      await throwIfResponseNotOk(res, 'Save notes');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
@@ -193,6 +227,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(diagrams)
       });
+      await throwIfResponseNotOk(res, 'Save diagrams');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
@@ -214,6 +249,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(tasks)
       });
+      await throwIfResponseNotOk(res, 'Save daily tasks');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
@@ -235,6 +271,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(grades)
       });
+      await throwIfResponseNotOk(res, 'Save grades');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
@@ -279,15 +316,10 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sanitizedTestSets)
       });
-      if (!res.ok) {
-        const responseText = await res.text();
-        throw new Error(`Failed to save practice tests (${res.status}): ${responseText}`);
-      }
+      await throwIfResponseNotOk(res, 'Save practice tests');
       return res.json();
     } catch (err) {
-      if (err instanceof Error && err.message.startsWith('Failed to save practice tests')) throw err;
       if (isSyncing) throw err;
-      if (!(err instanceof TypeError)) throw err;
       addToQueue('test-practice', studentId, sanitizeJsonValue(testSets));
       return { offline: true };
     }
@@ -305,6 +337,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(clubs)
       });
+      await throwIfResponseNotOk(res, 'Save clubs');
       return res.json();
     } catch (err) {
       if (isSyncing) throw err;
